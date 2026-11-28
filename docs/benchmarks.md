@@ -30,7 +30,7 @@ The suite for comparing JIT variants ([jit.md](jit.md)): the 14 [Are We Fast Yet
     vm/tests/bench/awfy.sh --pharo ...                  # $PHARO_VM, $PHARO_IMAGE (default ~/.cache/pharo14)
     vm/tests/bench/awfy.sh --summary results/*.csv      # median over invocations
 
-Output: `benchmark,iteration,microseconds` per iteration; `# stats` lines with the VM statistics delta over all iterations (every counter the VM answers, unnamed ones as `counterN`); a summary of first iteration, steady state (median of the last half) and total. `-o` saves all of it.
+Output: `benchmark,iteration,microseconds` per iteration; `# stats` lines with the VM statistics delta; and first, steady (median of the last half), and total lap times. Laps exclude VM startup, image loading, and source file-ins. `--process-time` adds `# process` wall time and peak RSS from VM launch through exit, including those costs. `-o` saves both.
 
 Defaults: 30 iterations; inner iterations (`inner()` in `awfy.sh`) such that a steady-state iteration takes about 100 ms on the interpreter. CD (100 aircraft, 330 ms), Havlak (1, 710 ms), Mandelbrot (500, 500 ms) and NBody (250000 steps, 750 ms) run at the smallest non-trivial size upstream verifies. `--suite all` takes 2 minutes on the interpreter.
 
@@ -75,7 +75,7 @@ The micro suite (`--suite micro`: the first table's benchmarks as AWFY benchmark
 
 ### x86-64
 
-[2026-11-28: main vs. Pharo 12 and 14](../vm/tests/bench/results/amd64-2026-11-28/README.md), including raw results.
+2026-11-28, main vs. Pharo 12 and 14: [matched-heap, whole-process results](../vm/tests/bench/results/amd64-matched-heap-2026-11-28/README.md) and [default-heap, steady-state results](../vm/tests/bench/results/amd64-2026-11-28/README.md).
 
 The same benchmarks on Linux x86-64: an AMD EPYC 7B13 (Zen 3) cloud VM with 2 vCPUs, the VM built with gcc -O2 (no profile); CPU time (`--cpu`), steady state as above, one invocation per mode, `none` 10 iterations, `baseline` and `opt` 30 (`vm/tests/bench/results/samaltak-x86-{none,baseline,opt}-2026-11-14.csv`), beside arm64's ratios of 2026-11-07 (M2 Max, `results/samaltak-{none,baseline,opt}-2026-11-07-*.csv`):
 

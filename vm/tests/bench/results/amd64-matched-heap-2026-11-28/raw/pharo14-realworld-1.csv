@@ -1,0 +1,98 @@
+# awfy 2026-11-28 11:22 vm=/tmp/heap-bench/pharo14/pharo-vm/pharo image=/tmp/heap-bench/pharo14/Pharo.image vm-args='--maxOldSpaceSize=268435456 --edenSize=24133632' iterations=1
+# run BinaryTrees inner=1
+BinaryTrees,1,968389
+# stats BinaryTrees fullGCs=2 fullGCMilliseconds=212 scavenges=46 scavengeMilliseconds=185 bytesAllocated=763393464 cogMethods=48 cogMethodMs=0 cogBlocks=6 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total BinaryTrees 968389 us
+# process BinaryTrees wall_us=1507259 peak_rss_kib=155072
+# run Fasta inner=1
+Fasta,1,798421
+# stats Fasta fullGCs=1 fullGCMilliseconds=72 scavenges=1 scavengeMilliseconds=5 bytesAllocated=60682264 cogMethods=121 cogMethodMs=0 cogBlocks=27 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Fasta 798421 us
+# process Fasta wall_us=1338763 peak_rss_kib=146480
+# run KNucleotide inner=1
+KNucleotide,1,1194554
+# stats KNucleotide fullGCs=1 fullGCMilliseconds=84 scavenges=5 scavengeMilliseconds=71 bytesAllocated=95223896 cogMethods=259 cogMethodMs=1 cogBlocks=67 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total KNucleotide 1194554 us
+# process KNucleotide wall_us=1776220 peak_rss_kib=128512
+# run ReverseComplement inner=1
+ReverseComplement,1,740496
+# stats ReverseComplement fullGCs=4 fullGCMilliseconds=262 scavenges=3 scavengeMilliseconds=16 bytesAllocated=220802192 cogMethods=88 cogMethodMs=1 cogBlocks=29 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total ReverseComplement 740496 us
+# process ReverseComplement wall_us=1997226 peak_rss_kib=161196
+# run SpectralNorm inner=1
+SpectralNorm,1,1053774
+# stats SpectralNorm fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=332616 cogMethods=16 cogMethodMs=0 cogBlocks=6 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total SpectralNorm 1053774 us
+# process SpectralNorm wall_us=1594291 peak_rss_kib=105544
+# run Pidigits inner=1
+Pidigits,1,1851680
+# stats Pidigits fullGCs=0 fullGCMilliseconds=0 scavenges=163 scavengeMilliseconds=1099 bytesAllocated=2764460400 cogMethods=143 cogMethodMs=1 cogBlocks=29 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Pidigits 1851680 us
+# process Pidigits wall_us=2387569 peak_rss_kib=109604
+# run Strings inner=1
+Strings,1,1241295
+# stats Strings fullGCs=1 fullGCMilliseconds=70 scavenges=27 scavengeMilliseconds=123 bytesAllocated=485026160 cogMethods=272 cogMethodMs=1 cogBlocks=64 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Strings 1241295 us
+# process Strings wall_us=1778406 peak_rss_kib=128512
+# run Dictionaries inner=1
+Dictionaries,1,1990216
+# stats Dictionaries fullGCs=2 fullGCMilliseconds=215 scavenges=22 scavengeMilliseconds=380 bytesAllocated=403747840 cogMethods=234 cogMethodMs=1 cogBlocks=68 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Dictionaries 1990216 us
+# process Dictionaries wall_us=2532834 peak_rss_kib=134600
+# run OrderedCollections inner=1
+OrderedCollections,1,1247444
+# stats OrderedCollections fullGCs=10 fullGCMilliseconds=677 scavenges=7 scavengeMilliseconds=33 bytesAllocated=359427024 cogMethods=162 cogMethodMs=1 cogBlocks=31 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total OrderedCollections 1247444 us
+# process OrderedCollections wall_us=1783329 peak_rss_kib=126776
+# run Sorting inner=1
+Sorting,1,1068869
+# stats Sorting fullGCs=1 fullGCMilliseconds=68 scavenges=2 scavengeMilliseconds=19 bytesAllocated=68315456 cogMethods=223 cogMethodMs=1 cogBlocks=80 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Sorting 1068869 us
+# process Sorting wall_us=1605153 peak_rss_kib=124356
+# run Enumeration inner=1
+Enumeration,1,831870
+# stats Enumeration fullGCs=3 fullGCMilliseconds=226 scavenges=16 scavengeMilliseconds=87 bytesAllocated=362353184 cogMethods=66 cogMethodMs=0 cogBlocks=35 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Enumeration 831870 us
+# process Enumeration wall_us=1367194 peak_rss_kib=143840
+# run PrintParse inner=1
+PrintParse,1,1443384
+# stats PrintParse fullGCs=0 fullGCMilliseconds=0 scavenges=16 scavengeMilliseconds=135 bytesAllocated=262802896 cogMethods=168 cogMethodMs=1 cogBlocks=36 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total PrintParse 1443384 us
+# process PrintParse wall_us=1982570 peak_rss_kib=103616
+# run Exceptions inner=1
+Exceptions,1,1693106
+# stats Exceptions fullGCs=0 fullGCMilliseconds=0 scavenges=55 scavengeMilliseconds=395 bytesAllocated=938185824 cogMethods=195 cogMethodMs=1 cogBlocks=72 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Exceptions 1693106 us
+# process Exceptions wall_us=2234511 peak_rss_kib=103612
+# run Megamorphic inner=1
+Megamorphic,1,253255
+# stats Megamorphic fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=2790160 cogMethods=98 cogMethodMs=0 cogBlocks=11 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Megamorphic 253255 us
+# process Megamorphic wall_us=797610 peak_rss_kib=105468
+# run DeepRecursion inner=1
+DeepRecursion,1,1461955
+# stats DeepRecursion fullGCs=7 fullGCMilliseconds=552 scavenges=54 scavengeMilliseconds=282 bytesAllocated=914927088 cogMethods=236 cogMethodMs=1 cogBlocks=52 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total DeepRecursion 1461955 us
+# process DeepRecursion wall_us=2000115 peak_rss_kib=148728
+# run Perform inner=1
+Perform,1,1190851
+# stats Perform fullGCs=0 fullGCMilliseconds=0 scavenges=29 scavengeMilliseconds=199 bytesAllocated=493701800 cogMethods=242 cogMethodMs=1 cogBlocks=62 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Perform 1190851 us
+# process Perform wall_us=1728811 peak_rss_kib=103604
+# benchmark            runs   first_ms  steady_ms   total_ms
+# BinaryTrees             1      968.4      968.4      968.4
+# Fasta                   1      798.4      798.4      798.4
+# KNucleotide             1     1194.6     1194.6     1194.6
+# ReverseComplement       1      740.5      740.5      740.5
+# SpectralNorm            1     1053.8     1053.8     1053.8
+# Pidigits                1     1851.7     1851.7     1851.7
+# Strings                 1     1241.3     1241.3     1241.3
+# Dictionaries            1     1990.2     1990.2     1990.2
+# OrderedCollections      1     1247.4     1247.4     1247.4
+# Sorting                 1     1068.9     1068.9     1068.9
+# Enumeration             1      831.9      831.9      831.9
+# PrintParse              1     1443.4     1443.4     1443.4
+# Exceptions              1     1693.1     1693.1     1693.1
+# Megamorphic             1      253.3      253.3      253.3
+# DeepRecursion           1     1462.0     1462.0     1462.0
+# Perform                 1     1190.9     1190.9     1190.9

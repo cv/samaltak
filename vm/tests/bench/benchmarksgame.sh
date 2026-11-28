@@ -7,7 +7,8 @@
 # included), process_ms the whole process (start, image load, file-in, quit); md5 of the program's output. Then
 # medians, Samaltak / Pharo, and whether the outputs are the same.
 # usage: vm/tests/bench/benchmarksgame.sh [-n rounds] [-o file] [--small] [program ...]
-#   --small: the sizes for checking output (seconds in all); VM, IMAGE, VMARGS: Samaltak; PHARO_VM, PHARO_IMAGE: Pharo
+#   --small: sizes for checking output (seconds in all). VM, IMAGE: Samaltak; PHARO_VM, PHARO_IMAGE: Pharo.
+#   VMARGS and PHARO_VMARGS: simple whitespace-separated VM flags.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 DIR=$ROOT/vm/tests/bench/benchmarksgame
@@ -42,6 +43,7 @@ VMARGS=${VMARGS:-}
 if [ "$(uname -s)" = Darwin ]; then PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/Pharo.app/Contents/MacOS/Pharo; else PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/pharo; fi
 PHARO_VM=${PHARO_VM:-$PHARO_LAUNCHER}
 PHARO_IMAGE=${PHARO_IMAGE:-$HOME/.cache/pharo14/bench.image}
+PHARO_VMARGS=${PHARO_VMARGS:-}
 
 WORK=$(mktemp -d)
 ALL=$(mktemp)
@@ -69,11 +71,11 @@ quiet() {
 run() {
     case $1 in
     samaltak) "$VM" $VMARGS "$IMAGE" --headless --eval "| t | [Compiler fileIn: '$DIR/Samaltak.st'. Compiler fileIn: '$WORK/samaltak/$2.st'. t := Time millisecondsToRun: [(Smalltalk at: #BenchmarksGame) do: $3. (Smalltalk at: #Stdio) stdout flush]. Smalltalk vm stderrWrite: 'ms ', t printString, (String with: Character lf)] on: Error do: [:e | Smalltalk vm stderrWrite: 'ERROR ', e messageText printString, (String with: Character lf)]. Smalltalk quit: 0" ;;
-    pharo) (cd "$WORK/pharo" && "$PHARO_VM" --headless run.image eval "| t | '$WORK/pharo/$2.st' asFileReference fileIn. t := Time millisecondsToRun: [(Smalltalk at: #BenchmarksGame) do: $3. Stdio stdout flush]. Stdio stderr nextPutAll: 'ms ', t printString; lf; flush. Smalltalk snapshot: false andQuit: true") ;;
+    pharo) (cd "$WORK/pharo" && "$PHARO_VM" --headless $PHARO_VMARGS run.image eval "| t | '$WORK/pharo/$2.st' asFileReference fileIn. t := Time millisecondsToRun: [(Smalltalk at: #BenchmarksGame) do: $3. Stdio stdout flush]. Stdio stderr nextPutAll: 'ms ', t printString; lf; flush. Smalltalk snapshot: false andQuit: true") ;;
     esac < "$4" > "$WORK/out" 2> "$WORK/err"
 }
 
-echo "# benchmarksgame $(date '+%Y-%m-%d %H:%M') vm=$VM vm-args='$VMARGS' pharo=$PHARO_VM rounds=$N small=$SMALL" | tee -a "$ALL"
+echo "# benchmarksgame $(date '+%Y-%m-%d %H:%M') vm=$VM vm-args='$VMARGS' pharo=$PHARO_VM pharo-args='$PHARO_VMARGS' rounds=$N small=$SMALL" | tee -a "$ALL"
 # knucleotide and revcomp read fasta's output
 if [ $SMALL = 1 ]; then fn=25000; else fn=2500000; fi
 run samaltak fasta-pharo-2 $fn /dev/null && cp "$WORK/out" "$WORK/input.txt"

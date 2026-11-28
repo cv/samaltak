@@ -1,0 +1,25 @@
+Measured main revision: 7118405f8ab9d053e24589287267a0d6d0682258 Record AMD64 results against Pharo 12 and 14
+Build: make -j2 CC=cc NO_PGO=1 fresh-image
+Samaltak: --max-heap 256 --eden 16
+Pharo: --maxOldSpaceSize=268435456 --edenSize=24133632
+Debian GNU/Linux 12 (bookworm)
+Linux 6.1.0-57-cloud-amd64 x86_64 GNU/Linux
+cc (Debian 12.2.0-14+deb12u1) 12.2.0
+SDL 3.2.24
+Architecture:                            x86_64
+CPU(s):                                  2
+Model name:                              AMD EPYC 7B13
+Thread(s) per core:                      2
+Core(s) per socket:                      1
+Hypervisor vendor:                       KVM
+
+Pharo probe [old cap, startup old bytes, mapped young bytes, eden bytes, scavenge threshold]:
+Pharo 12: #(268435456 70516736 25165824 18270368 16953214)
+Pharo 14: #(268435456 93392896 25165824 18270368 16953214)
+
+df761d151b8fd5651919902235bc95f13ca5865580148de9beb669af387b4a32  vm/build/samaltak
+1d53bd88fafe2d3c638216c02ae3a45f1d519ccbde1f560d6eb1ee3fddcffcd4  build/samaltak.image
+034c00b676fc2800047e627622ec4f5c2f943c7d9ca0d929e764457bcff5c683  /tmp/heap-bench/pharo12/Pharo.image
+b3265c04d401d48c141f939436c7154b04febfff35dac4d1b69a660cba555f8f  /tmp/heap-bench/pharo14/Pharo.image
+6bb6cf054260be1b7df396b52369cf7a83c43a9dbe6001d118fefb49e3812372  /tmp/heap-bench/pharo12/pharo-vm/lib/pharo
+12ecf23d5afa3391b766e56c55656fca970dfc6619b02cacd82b16a74bb5a72f  /tmp/heap-bench/pharo14/pharo-vm/lib/pharo

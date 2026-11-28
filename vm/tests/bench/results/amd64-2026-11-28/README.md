@@ -1,6 +1,8 @@
 # AMD64 · 2026-11-28
 
-Samaltak [`2dfb5c7`](https://github.com/schani/samaltak/commit/2dfb5c728ea3cdff8810e82b9492964e98df9519) (main when the run started), Pharo 12 (image `7d5f14c`, Cog `v10.3.13+0.b3d41c1`), and Pharo 14 (image `e158459`, Cog `v12.0.7-beta+0.8a80d72`). Linux AMD64, AMD EPYC 7B13, two sibling vCPUs, Debian 12. Samaltak: GCC 12.2, `-O2 -flto=auto`, no PGO, SDL 3.2.24. Default VM settings except the indicated JIT modes. Runs did not overlap. See [build and binary details](metadata.txt).
+[Matched-heap, whole-process run](../amd64-matched-heap-2026-11-28/README.md).
+
+Samaltak [`2dfb5c7`](https://github.com/schani/samaltak/commit/2dfb5c728ea3cdff8810e82b9492964e98df9519) (main when the run started), Pharo 12 (image `7d5f14c`, Cog `v10.3.13+0.b3d41c1`), and Pharo 14 (image `e158459`, Cog `v12.0.7-beta+0.8a80d72`). Linux AMD64, AMD EPYC 7B13, two sibling vCPUs, Debian 12. Samaltak: GCC 12.2, `-O2 -flto=auto`, no PGO, SDL 3.2.24. Default VM settings except the indicated JIT modes; the heaps were not matched. Runs did not overlap. See [build and binary details](metadata.txt).
 
 ## AWFY harness
 
@@ -16,7 +18,7 @@ Samaltak time divided by Pharo time (lower is better). Each cell is the geometri
 
 `opt` loses only Megamorphic in the combined suite (1.12× and 1.13×). On Adverse, `AdvBecome` takes 1.85 s in `opt` versus 0.84 ms and 0.73 ms in Pharo. The 39-workload first-lap geometric means are 0.294 and 0.314 for `opt`, and 0.514 and 0.548 for `baseline`.
 
-`awfy.sh --cpu` measures main-thread CPU time, including GC and compilation on that thread but not Samaltak's background optimizer worker. Fresh process per benchmark; 3 interleaved invocations of 30 laps for AWFY, Micro and the two Samaltak-only workloads, and 10 for Real-world and Adverse. Steady time is the median of the last half of each invocation, then the median across invocations. Interpreter: one invocation of 10 laps per workload.
+`awfy.sh --cpu` starts each lap after image loading and source compilation. It includes GC and JIT compilation on the main thread during the lap, not Samaltak's background optimizer worker. Fresh process per benchmark; 3 interleaved invocations of 30 laps for AWFY, Micro and the two Samaltak-only workloads, and 10 for Real-world and Adverse. Steady time is the median of the last half of each invocation, then the median across invocations. Interpreter: one invocation of 10 laps per workload.
 
 | Samaltak-only workload | Interpreter (ms) | Baseline (ms) | Opt (ms) |
 | --- | ---: | ---: | ---: |

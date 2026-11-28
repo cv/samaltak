@@ -27,6 +27,9 @@ usage: $0 [options] [benchmark[:inner] ...]
   -o FILE           also write CSV and '#' lines to FILE
   --ms              show each lap and the summary in words and milliseconds (FILE gets the CSV)
   --cpu             measure the CPU time of the thread running Smalltalk instead of wall time (load matters less)
+  --process-time    add wall_us and peak_rss_kib per VM launch, without changing lap timers
+                    includes startup, file-ins, JIT, --go waits and exit (Linux/macOS, Python 3.8+)
+                    prints benchmark output after VM exit
   --go FILE         a start gun: once loaded, create FILE.ready and wait for FILE before the first lap
   --summary FILE... only summarize result files (one invocation each; steady = median over files)
 EOF
@@ -93,7 +96,18 @@ summarize() {
     }'
 }
 
-VM= IMAGE= VMARGS= PHARO=0 SUITE=awfy N=30 INNER= OUT= SUMMARY=0 MS=0 CPU=0 CPU_LABEL= GO= PHARO_INIT=
+run_vm() {
+    if [ "$PROCESS_TIME" = 1 ]; then
+        # Spool output so row parsing cannot delay VM exit.
+        python3 "$ROOT/vm/tests/bench/process_time.py" --output "$TIMED/metrics" -- "$@" >"$TIMED/stdout" 2>"$TIMED/stderr"
+        cat "$TIMED/stderr" >&2
+        cat "$TIMED/stdout"
+    else
+        "$@" 2>&1
+    fi
+}
+
+VM= IMAGE= VMARGS= PHARO=0 SUITE=awfy N=30 INNER= OUT= SUMMARY=0 MS=0 CPU=0 CPU_LABEL= GO= PHARO_INIT= PROCESS_TIME=0
 while [ $# -gt 0 ]; do
     case $1 in
     --vm) VM=$2; shift ;;
@@ -107,6 +121,7 @@ while [ $# -gt 0 ]; do
     -o) OUT=$2; shift ;;
     --ms) MS=1 ;;
     --cpu) CPU=1 CPU_LABEL=' of CPU' ;;
+    --process-time) PROCESS_TIME=1 ;;
     --go) GO=$2; shift ;;
     --summary) SUMMARY=1 ;;
     -h|--help) usage ;;
@@ -135,6 +150,11 @@ if [ $# -eq 0 ]; then
     esac
 fi
 
+if [ "$PROCESS_TIME" = 1 ] && ! command -v python3 >/dev/null; then
+    echo "--process-time requires Python 3.8+" >&2
+    exit 2
+fi
+
 if [ $PHARO = 1 ]; then
     # the VM's launcher: the app's on macOS, the zip's script on Linux
     if [ "$(uname -s)" = Darwin ]; then PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/Pharo.app/Contents/MacOS/Pharo; else PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/pharo; fi
@@ -157,7 +177,9 @@ fi
 
 LOG=$(mktemp)
 ALL=$(mktemp)
-trap 'rm -rf "$LOG" "$ALL" ${WORK:+"$WORK"}' EXIT
+TIMED=
+trap 'rm -rf "$LOG" "$ALL" ${WORK:+"$WORK"} ${TIMED:+"$TIMED"}' EXIT
+if [ "$PROCESS_TIME" = 1 ]; then TIMED=$(mktemp -d) || exit 1; fi
 status=0
 echo "# awfy $(date '+%Y-%m-%d %H:%M') vm=$VM image=${SRCIMAGE:-$IMAGE} vm-args='$VMARGS' iterations=$N${PHARO_INIT:+ pharo-init='$PHARO_INIT'}" | tee -a "$ALL" | show
 for spec in "$@"; do
@@ -168,6 +190,7 @@ for spec in "$@"; do
         continue
     fi
     echo "# run $b inner=$in" | tee -a "$ALL" | show
+    if [ "$PROCESS_TIME" = 1 ]; then : > "$TIMED/metrics"; fi
     files="'Harness' 'Core' '$(file_of "$b")'"
     run="(Smalltalk at: #Harness) new run: #('$b' '$N' '$in')"
     if [ $PHARO = 1 ]; then
@@ -175,17 +198,20 @@ for spec in "$@"; do
         [ -n "$PHARO_INIT" ] && run="$PHARO_INIT. $run"
         [ -n "$GO" ] && run="'$GO.ready' asFileReference ensureCreateFile. ['$GO' asFileReference exists] whileFalse: [(Delay forMilliseconds: 2) wait]. $run"
         expr="[#('Pharo' $files) do: [:n | ('$DIR/', n, '.st') asFileReference fileIn]. $run. ''] on: Error do: [:e | 'ERROR ', e class name, ': ', e messageText]"
-        (cd "$WORK" && "$VM" --headless $VMARGS "$IMAGE" eval "$expr") 2>&1
+        (cd "$WORK" 2>&1 && run_vm "$VM" --headless $VMARGS "$IMAGE" eval "$expr")
     else
         [ $CPU = 1 ] && files="'SamaltakCPU' $files"
         [ -n "$GO" ] && run="(FileStream forceNewFileNamed: '$GO.ready') close. [File exists: '$GO'] whileFalse: [(Delay forMilliseconds: 2) wait]. $run"
         expr="[#('Samaltak' $files) do: [:n | Compiler fileIn: '$DIR/', n, '.st']. $run. ''] on: Error do: [:e | 'ERROR ', e class name, ': ', e messageText]"
-        "$VM" $VMARGS "$IMAGE" --headless --eval "$expr" 2>&1
+        run_vm "$VM" $VMARGS "$IMAGE" --headless --eval "$expr"
     fi | tee "$LOG" | $TR '\r' '\n' | grep --line-buffered -E '^[A-Za-z0-9]+,[0-9]+,-?[0-9]+$|^# ' | tee -a "$ALL" | show
-    if grep -q "ERROR" "$LOG" || ! grep -q "^$b,$N," "$LOG"; then
+    if grep -q "ERROR" "$LOG" || ! grep -q "^$b,$N," "$LOG" ||
+        { [ "$PROCESS_TIME" = 1 ] && { ! read -r wall_us peak_rss_kib < "$TIMED/metrics" || grep -q "ERROR" "$TIMED/stderr"; }; }; then
         echo "# FAILED $b" | tee -a "$ALL" | show
         grep -v -E '^[A-Za-z0-9]+,[0-9]+,-?[0-9]+$|^# ' "$LOG" | head -20 >&2
         status=1
+    elif [ "$PROCESS_TIME" = 1 ]; then
+        printf '# process %s wall_us=%s peak_rss_kib=%s\n' "$b" "$wall_us" "$peak_rss_kib" | tee -a "$ALL" | show
     fi
 done
 { echo "#file 1"; cat "$ALL"; } | summarize | tee -a "$ALL" | show
