@@ -75,6 +75,8 @@ The micro suite (`--suite micro`: the first table's benchmarks as AWFY benchmark
 
 ### x86-64
 
+[2026-11-28: main vs. Pharo 12 and 14](../vm/tests/bench/results/amd64-2026-11-28/README.md), including raw results.
+
 The same benchmarks on Linux x86-64: an AMD EPYC 7B13 (Zen 3) cloud VM with 2 vCPUs, the VM built with gcc -O2 (no profile); CPU time (`--cpu`), steady state as above, one invocation per mode, `none` 10 iterations, `baseline` and `opt` 30 (`vm/tests/bench/results/samaltak-x86-{none,baseline,opt}-2026-11-14.csv`), beside arm64's ratios of 2026-11-07 (M2 Max, `results/samaltak-{none,baseline,opt}-2026-11-07-*.csv`):
 
 | benchmark | `none` | `baseline` | `opt` | `baseline` / `none` | `opt` / `none` | arm64 `baseline` / `none` | arm64 `opt` / `none` |

@@ -1,0 +1,22 @@
+Samaltak revision: 2dfb5c728ea3cdff8810e82b9492964e98df9519 (origin/main when run started)
+Build: make -j2 CC=cc NO_PGO=1 image
+Pharo Linux x86-64 distributions fetched 2026-11-28 from get.pharo.org/64/{120,vm120,140,vm140}.
+Pharo 12: 7d5f14c image; Cog v10.3.13+0.b3d41c1.
+Pharo 14: e158459 image; Cog v12.0.7-beta+0.8a80d72.
+
+Debian GNU/Linux 12 (bookworm)
+Linux 6.1.0-57-cloud-amd64 x86_64 GNU/Linux
+cc (Debian 12.2.0-14+deb12u1) 12.2.0
+SDL 3.2.24
+Architecture:                            x86_64
+CPU(s):                                  2
+Model name:                              AMD EPYC 7B13
+Thread(s) per core:                      2
+Core(s) per socket:                      1
+Hypervisor vendor:                       KVM
+098d65e24fda423aa4141518b24a49d0d1686bba9edc97518ab14ab26d076586  vm/build/samaltak
+40421f226cfd11176029bfda32c4de3b343f7e080a67f0296b6efa604aa68601  build/samaltak.image
+034c00b676fc2800047e627622ec4f5c2f943c7d9ca0d929e764457bcff5c683  /tmp/sam-bench/pharo12/Pharo.image
+b3265c04d401d48c141f939436c7154b04febfff35dac4d1b69a660cba555f8f  /tmp/sam-bench/pharo14/Pharo.image
+6bb6cf054260be1b7df396b52369cf7a83c43a9dbe6001d118fefb49e3812372  /tmp/sam-bench/pharo12/pharo-vm/lib/pharo
+12ecf23d5afa3391b766e56c55656fca970dfc6619b02cacd82b16a74bb5a72f  /tmp/sam-bench/pharo14/pharo-vm/lib/pharo

@@ -1,0 +1,30 @@
+# awfy 2026-11-28 09:21 vm=/workspace/repo/vm/build/samaltak image=/workspace/repo/build/samaltak.image vm-args='--jit none' iterations=10
+# run Recompile inner=3
+Recompile,1,357359
+Recompile,2,344330
+Recompile,3,355485
+Recompile,4,354293
+Recompile,5,353170
+Recompile,6,343613
+Recompile,7,347631
+Recompile,8,363299
+Recompile,9,354347
+Recompile,10,352048
+# stats Recompile scavenges=23 fullGCs=0 scavengeMicroseconds=3220 fullGCMicroseconds=0 oldBytesUsed=1206888 oldBudget=0 edenBytes=0 bytesAllocated=387196104 rememberedSetSize=-9 processSwitches=9898 bytesTenured=1206888 weakSlotsCleared=0 contextsMaterialized=73418 frameFlushes=4922 jitMethodsCompiled=0 jitBytecodesCompiled=0 jitCompileMicroseconds=0 jitCodeBytes=0 jitCacheFlushes=0 jitEntries=0 jitExits=0 jitResumes=0 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=0 jitInlineCacheLinks=0 jitPolymorphicCaches=0 jitMegamorphicSites=0 jitBlockCacheMisses=0 jitPrimitiveCalls=0 jitFrameWalks=0 optMethodsCompiled=0 optBytecodesCompiled=0 optCompileMicroseconds=0 optCodeBytes=0 optDeoptimizations=0 optOsrEntries=0 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=4436 timerArms=3528 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total Recompile 3525575 us
+# run TextRendering inner=200
+TextRendering,1,266693
+TextRendering,2,267935
+TextRendering,3,253197
+TextRendering,4,255194
+TextRendering,5,255447
+TextRendering,6,260634
+TextRendering,7,248154
+TextRendering,8,248789
+TextRendering,9,259023
+TextRendering,10,256540
+# stats TextRendering scavenges=125 fullGCs=0 scavengeMicroseconds=17105 fullGCMicroseconds=0 oldBytesUsed=1191920 oldBudget=0 edenBytes=0 bytesAllocated=2077152296 rememberedSetSize=-9 processSwitches=12556 bytesTenured=1191920 weakSlotsCleared=0 contextsMaterialized=22804 frameFlushes=6173 jitMethodsCompiled=0 jitBytecodesCompiled=0 jitCompileMicroseconds=0 jitCodeBytes=0 jitCacheFlushes=0 jitEntries=0 jitExits=0 jitResumes=0 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=0 jitInlineCacheLinks=0 jitPolymorphicCaches=0 jitMegamorphicSites=0 jitBlockCacheMisses=0 jitPrimitiveCalls=0 jitFrameWalks=0 optMethodsCompiled=0 optBytecodesCompiled=0 optCompileMicroseconds=0 optCodeBytes=0 optDeoptimizations=0 optOsrEntries=0 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=5164 timerArms=2583 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total TextRendering 2571606 us
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Recompile               1      357.4      352.0     3525.6
+# TextRendering           1      266.7      256.5     2571.6
