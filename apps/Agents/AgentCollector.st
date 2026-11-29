@@ -13,7 +13,7 @@ AgentCollector comment: 'I collect the agents'' rate limits where omarchy-agent-
 !AgentCollector class methodsFor: 'collecting'!
 usages
 	"The AgentUsages of the agents I can reach now."
-	^(Array with: self codex with: self claude) reject: [:each | each isNil]
+	^(Array with: self codex with: self claude with: self antigravity) reject: [:each | each isNil]
 !
 codex
 	"Codex's limits through the image's sign-in, else the codex CLI; nil if neither answers."
@@ -214,4 +214,81 @@ getJSON: aURL headers: aDictionary
 	failure isNil ifFalse: [^self error: failure asString].
 	response status = 200 ifFalse: [^self error: aURL, ': ', response status printString].
 	^response json
+! !
+
+!AgentCollector class methodsFor: 'antigravity'!
+antigravity
+	"Read the signed-in CLI's quota screen without sending a model prompt."
+	| reply record |
+	((self hasCommand: 'agy') and: [self hasCommand: 'expect']) ifFalse: [^nil].
+	reply := OSProcess run: 'LC_ALL=C expect -c ', (OSProcess quote: 'set timeout 10
+spawn -noecho agy
+exec stty rows 60 columns 100 < $spawn_out(slave,name)
+expect { "for shortcuts" {} timeout {exit 1} eof {exit 1} }
+after 3000
+send "\033"
+after 350
+send "\033"
+after 350
+send "/usage"
+expect { "View model quota usage" {} timeout {exit 1} eof {exit 1} }
+after 750
+send "\r"
+expect { "Models & Quota" {} timeout {exit 1} eof {exit 1} }
+set timeout 4
+expect timeout
+close'), ' </dev/null 2>/dev/null | sed -E "s/$(printf \\\033)\\[[0-9;?]*[[:alpha:]]//g"'.
+	record := self antigravityRecordFrom: reply output at: Time utcMicroseconds / 1.0e6.
+	^record ifNotNil: [AgentUsage fromRecord: record]
+!
+antigravityRecordFrom: text at: now
+	| limits group label limit tier inQuota |
+	limits := OrderedCollection new.
+	tier := ''.
+	inQuota := false.
+	text lines do: [:line |
+		| s |
+		s := line trimBoth.
+		inQuota ifFalse: [
+			(s includesSubstring: '(Google AI ') ifTrue: [
+				| start end |
+				start := s indexOf: $(.
+				end := s indexOf: $) startingAt: start + 1.
+				end > start ifTrue: [tier := s copyFrom: start + 1 to: end - 1]].
+			inQuota := s includesSubstring: 'Models & Quota']
+		ifTrue: [
+			s = 'GEMINI MODELS' ifTrue: [group := 'Gemini'. label := nil. limit := nil].
+			s = 'CLAUDE AND GPT MODELS' ifTrue: [group := nil. label := nil. limit := nil].
+			group notNil ifTrue: [
+				s = 'Weekly Limit Remaining' ifTrue: [label := 'Weekly'. limit := nil].
+				s = 'Five Hour Limit Remaining' ifTrue: [label := '5-hour'. limit := nil].
+				(label notNil and: [(s beginsWith: '[') and: [s endsWith: '%']]) ifTrue: [
+					| bracket remaining |
+					bracket := s indexOf: $].
+					bracket > 0 ifTrue: [
+						remaining := AgentUsage number: (s copyFrom: bracket + 1 to: s size - 1).
+						(remaining notNil and: [remaining between: 0 and: 100]) ifTrue: [
+							limit := self limit: label percent: 100 - remaining resetsAt: nil.
+							limit at: 'title' put: group, ' ', label.
+							limits add: limit.
+							label := nil]]].
+				(limit notNil and: [s beginsWith: 'Refreshes in ']) ifTrue: [
+					| seconds |
+					seconds := self antigravitySeconds: (s copyFrom: 14 to: s size).
+					seconds > 0 ifTrue: [limit at: 'resetsAt' put: now + seconds].
+					limit := nil]]]].
+	limits isEmpty ifTrue: [^nil].
+	^self record: 'agy' name: 'Google Antigravity' tier: tier limits: limits
+!
+antigravitySeconds: text
+	| total |
+	total := 0.
+	(text splitOn: $ ) do: [:token |
+		token size > 1 ifTrue: [
+			| count scale |
+			count := AgentUsage number: token allButLast.
+			scale := #($d $h $m $s) indexOf: token last.
+			(count notNil and: [count >= 0 and: [scale > 0]]) ifTrue: [
+				total := total + (count * (#(86400 3600 60 1) at: scale))]]].
+	^total
 ! !

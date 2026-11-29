@@ -85,6 +85,30 @@ testCardDraws
 	canvas := Canvas extent: card preferredExtent scale: 1.
 	card drawOn: canvas.
 	self assert: card remoteLabel equals: 'Claude Code, Codex, Prepaid'
+!
+testAntigravityRecord
+	| record usage windows |
+	self assert: (AgentCollector antigravityRecordFrom: 'Sign in required' at: 1000) isNil.
+	record := AgentCollector antigravityRecordFrom: '(Google AI Ultra)
+Models & Quota
+GEMINI MODELS
+  Weekly Limit Remaining
+    [bar] 75.00%
+    Refreshes in 1d 2h 3m
+  Five Hour Limit Remaining
+    [bar] 0%
+CLAUDE AND GPT MODELS
+  Five Hour Limit Remaining
+    [bar] 100.00%
+    Quota available' at: 1000.
+	usage := AgentUsage fromRecord: record.
+	windows := usage windowsAt: 1000.
+	self assert: usage id equals: 'agy'.
+	self assert: usage name equals: 'Google Antigravity'.
+	self assert: (windows collect: [:w | w first]) equals: #('Gemini Weekly' 'Gemini 5-hour').
+	self assert: (windows collect: [:w | w second]) equals: #(0.25 1.0).
+	self assert: (windows first at: 3) equals: 93780.
+	self assert: (windows last at: 3) equals: -1
 ! !
 
 !AgentsTest methodsFor: 'tests'!
