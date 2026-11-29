@@ -1,0 +1,56 @@
+# awfy 2026-11-28 20:54 vm=/Users/schani/.cache/samaltak-arm64-bench/vm/build/samaltak image=/Users/schani/.cache/samaltak-arm64-bench/build/samaltak.image vm-args='--max-heap 256 --eden 16 --jit opt' iterations=1
+# run MicroFib inner=1
+MicroFib,1,3953
+# stats MicroFib scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=15328 rememberedSetSize=0 processSwitches=8 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=54 frameFlushes=8 jitMethodsCompiled=16 jitBytecodesCompiled=428 jitCompileMicroseconds=101 jitCodeBytes=21464 jitCacheFlushes=0 jitEntries=182 jitExits=97 jitResumes=151 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=39 jitInlineCacheLinks=23 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=10 jitPrimitiveCalls=350 jitFrameWalks=196 optMethodsCompiled=1 optBytecodesCompiled=22 optCompileMicroseconds=30 optCodeBytes=1160 optDeoptimizations=0 optOsrEntries=0 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=20 timerArms=4 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroFib 3953 us
+# process MicroFib wall_us=93573 peak_rss_kib=81264
+# run MicroLoop inner=1
+MicroLoop,1,17882
+# stats MicroLoop scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=13032 rememberedSetSize=0 processSwitches=36 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=45 frameFlushes=36 jitMethodsCompiled=17 jitBytecodesCompiled=462 jitCompileMicroseconds=101 jitCodeBytes=21392 jitCacheFlushes=0 jitEntries=225 jitExits=72 jitResumes=192 jitOsrEntries=1 jitCompileFailures=0 jitInlineCacheMisses=49 jitInlineCacheLinks=32 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=10 jitPrimitiveCalls=185 jitFrameWalks=323 optMethodsCompiled=2 optBytecodesCompiled=52 optCompileMicroseconds=32 optCodeBytes=856 optDeoptimizations=0 optOsrEntries=18 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=35 timerArms=18 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroLoop 17882 us
+# process MicroLoop wall_us=86549 peak_rss_kib=81248
+# run MicroFloats inner=1
+MicroFloats,1,4177
+# stats MicroFloats scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=6736 rememberedSetSize=0 processSwitches=8 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=14 frameFlushes=8 jitMethodsCompiled=17 jitBytecodesCompiled=471 jitCompileMicroseconds=115 jitCodeBytes=22152 jitCacheFlushes=0 jitEntries=111 jitExits=26 jitResumes=80 jitOsrEntries=1 jitCompileFailures=0 jitInlineCacheMisses=42 jitInlineCacheLinks=25 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=8 jitPrimitiveCalls=55 jitFrameWalks=129 optMethodsCompiled=2 optBytecodesCompiled=58 optCompileMicroseconds=45 optCodeBytes=1000 optDeoptimizations=0 optOsrEntries=5 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=21 timerArms=4 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroFloats 4177 us
+# process MicroFloats wall_us=74288 peak_rss_kib=81264
+# run MicroSends inner=1
+MicroSends,1,5976
+# stats MicroSends scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=7496 rememberedSetSize=0 processSwitches=12 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=18 frameFlushes=12 jitMethodsCompiled=19 jitBytecodesCompiled=470 jitCompileMicroseconds=117 jitCodeBytes=22192 jitCacheFlushes=0 jitEntries=175 jitExits=32 jitResumes=96 jitOsrEntries=1 jitCompileFailures=0 jitInlineCacheMisses=38 jitInlineCacheLinks=22 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=10 jitPrimitiveCalls=73 jitFrameWalks=154 optMethodsCompiled=3 optBytecodesCompiled=56 optCompileMicroseconds=45 optCodeBytes=1288 optDeoptimizations=0 optOsrEntries=7 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=24 timerArms=6 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroSends 5976 us
+# process MicroSends wall_us=81479 peak_rss_kib=81392
+# run MicroBlocks inner=1
+MicroBlocks,1,11104
+# stats MicroBlocks scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=9480 rememberedSetSize=0 processSwitches=22 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=28 frameFlushes=22 jitMethodsCompiled=17 jitBytecodesCompiled=495 jitCompileMicroseconds=107 jitCodeBytes=22216 jitCacheFlushes=0 jitEntries=169 jitExits=47 jitResumes=136 jitOsrEntries=1 jitCompileFailures=0 jitInlineCacheMisses=43 jitInlineCacheLinks=26 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=11 jitPrimitiveCalls=118 jitFrameWalks=224 optMethodsCompiled=2 optBytecodesCompiled=74 optCompileMicroseconds=43 optCodeBytes=984 optDeoptimizations=0 optOsrEntries=12 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=28 timerArms=11 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroBlocks 11104 us
+# process MicroBlocks wall_us=81551 peak_rss_kib=81264
+# run MicroDict inner=1
+MicroDict,1,18570
+# stats MicroDict scavenges=1 fullGCs=0 scavengeMicroseconds=4496 fullGCMicroseconds=0 oldBytesUsed=20505544 oldBudget=0 edenBytes=0 bytesAllocated=27231632 rememberedSetSize=148 processSwitches=108 bytesTenured=6398680 weakSlotsCleared=0 contextsMaterialized=117 frameFlushes=108 jitMethodsCompiled=30 jitBytecodesCompiled=1213 jitCompileMicroseconds=5284 jitCodeBytes=115704 jitCacheFlushes=0 jitEntries=542 jitExits=271 jitResumes=456 jitOsrEntries=2 jitCompileFailures=0 jitInlineCacheMisses=143 jitInlineCacheLinks=121 jitPolymorphicCaches=4 jitMegamorphicSites=0 jitBlockCacheMisses=13 jitPrimitiveCalls=763 jitFrameWalks=2066 optMethodsCompiled=14 optBytecodesCompiled=776 optCompileMicroseconds=5198 optCodeBytes=93312 optDeoptimizations=4 optOsrEntries=63 optInvalidations=4 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=49 timerArms=15 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroDict 18570 us
+# process MicroDict wall_us=90010 peak_rss_kib=119056
+# run MicroStrings inner=1
+MicroStrings,1,16476
+# stats MicroStrings scavenges=2 fullGCs=0 scavengeMicroseconds=926 fullGCMicroseconds=0 oldBytesUsed=3287984 oldBudget=0 edenBytes=0 bytesAllocated=39588848 rememberedSetSize=-9 processSwitches=294 bytesTenured=1190816 weakSlotsCleared=0 contextsMaterialized=325 frameFlushes=294 jitMethodsCompiled=29 jitBytecodesCompiled=1150 jitCompileMicroseconds=1903 jitCodeBytes=66624 jitCacheFlushes=0 jitEntries=1159 jitExits=889 jitResumes=1020 jitOsrEntries=7 jitCompileFailures=0 jitInlineCacheMisses=234 jitInlineCacheLinks=209 jitPolymorphicCaches=6 jitMegamorphicSites=0 jitBlockCacheMisses=13 jitPrimitiveCalls=2082 jitFrameWalks=3220 optMethodsCompiled=8 optBytecodesCompiled=605 optCompileMicroseconds=1793 optCodeBytes=39752 optDeoptimizations=2 optOsrEntries=148 optInvalidations=2 optCompileFailures=1 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=85 timerArms=17 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroStrings 16476 us
+# process MicroStrings wall_us=91379 peak_rss_kib=99696
+# run MicroAlloc inner=1
+MicroAlloc,1,11388
+# stats MicroAlloc scavenges=8 fullGCs=0 scavengeMicroseconds=850 fullGCMicroseconds=0 oldBytesUsed=1190760 oldBudget=0 edenBytes=0 bytesAllocated=144193664 rememberedSetSize=-9 processSwitches=1106 bytesTenured=1190760 weakSlotsCleared=0 contextsMaterialized=1116 frameFlushes=1106 jitMethodsCompiled=22 jitBytecodesCompiled=1615 jitCompileMicroseconds=2184 jitCodeBytes=64784 jitCacheFlushes=0 jitEntries=2040 jitExits=1722 jitResumes=1956 jitOsrEntries=1 jitCompileFailures=0 jitInlineCacheMisses=112 jitInlineCacheLinks=93 jitPolymorphicCaches=3 jitMegamorphicSites=0 jitBlockCacheMisses=20 jitPrimitiveCalls=7297 jitFrameWalks=8599 optMethodsCompiled=7 optBytecodesCompiled=1205 optCompileMicroseconds=2084 optCodeBytes=44576 optDeoptimizations=1 optOsrEntries=555 optInvalidations=1 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=62 timerArms=12 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total MicroAlloc 11388 us
+# process MicroAlloc wall_us=80147 peak_rss_kib=96880
+# run MicroFactorial inner=1
+MicroFactorial,1,3069
+# stats MicroFactorial scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=455136 rememberedSetSize=0 processSwitches=4 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=24 frameFlushes=4 jitMethodsCompiled=23 jitBytecodesCompiled=763 jitCompileMicroseconds=2340 jitCodeBytes=80816 jitCacheFlushes=0 jitEntries=117 jitExits=36 jitResumes=82 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=58 jitInlineCacheLinks=34 jitPolymorphicCaches=4 jitMegamorphicSites=0 jitBlockCacheMisses=11 jitPrimitiveCalls=2973 jitFrameWalks=8295 optMethodsCompiled=4 optBytecodesCompiled=213 optCompileMicroseconds=2238 optCodeBytes=52944 optDeoptimizations=0 optOsrEntries=1 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=24 timerArms=1 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total MicroFactorial 3069 us
+# process MicroFactorial wall_us=72502 peak_rss_kib=82176
+# benchmark            runs   first_ms  steady_ms   total_ms
+# MicroFib                1        4.0        4.0        4.0
+# MicroLoop               1       17.9       17.9       17.9
+# MicroFloats             1        4.2        4.2        4.2
+# MicroSends              1        6.0        6.0        6.0
+# MicroBlocks             1       11.1       11.1       11.1
+# MicroDict               1       18.6       18.6       18.6
+# MicroStrings            1       16.5       16.5       16.5
+# MicroAlloc              1       11.4       11.4       11.4
+# MicroFactorial          1        3.1        3.1        3.1

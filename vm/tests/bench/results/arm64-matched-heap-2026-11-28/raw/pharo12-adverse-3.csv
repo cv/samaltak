@@ -1,0 +1,104 @@
+# awfy 2026-11-28 21:08 vm=/Users/schani/.cache/pharo12/vm/Pharo.app/Contents/MacOS/Pharo image=/Users/schani/.cache/pharo12/bench.image vm-args='--maxOldSpaceSize=268435456 --edenSize=24133632' iterations=1
+# run AdvPointDict inner=1
+AdvPointDict,1,2998
+# stats AdvPointDict fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=1777296 cogMethods=13 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvPointDict 2998 us
+# process AdvPointDict wall_us=401469 peak_rss_kib=112080
+# run AdvPackedKeys inner=1
+AdvPackedKeys,1,3860
+# stats AdvPackedKeys fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=1593328 cogMethods=8 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvPackedKeys 3860 us
+# process AdvPackedKeys wall_us=390153 peak_rss_kib=112080
+# run AdvFloatSet inner=1
+AdvFloatSet,1,10347
+# stats AdvFloatSet fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=565808 cogMethods=22 cogMethodMs=0 cogBlocks=3 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvFloatSet 10347 us
+# process AdvFloatSet wall_us=386920 peak_rss_kib=112048
+# run AdvArrayKeys inner=1
+AdvArrayKeys,1,6013
+# stats AdvArrayKeys fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=1555896 cogMethods=11 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvArrayKeys 6013 us
+# process AdvArrayKeys wall_us=384819 peak_rss_kib=112080
+# run AdvAlignedInts inner=1
+AdvAlignedInts,1,7138
+# stats AdvAlignedInts fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=3069448 cogMethods=8 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvAlignedInts 7138 us
+# process AdvAlignedInts wall_us=381950 peak_rss_kib=111840
+# run AdvHugePrint inner=1
+AdvHugePrint,1,75214
+# stats AdvHugePrint fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=5140616 cogMethods=28 cogMethodMs=0 cogBlocks=1 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvHugePrint 75214 us
+# process AdvHugePrint wall_us=451075 peak_rss_kib=112416
+# run AdvBigPrint inner=1
+AdvBigPrint,1,22357
+# stats AdvBigPrint fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=7187768 cogMethods=36 cogMethodMs=0 cogBlocks=2 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total AdvBigPrint 22357 us
+# process AdvBigPrint wall_us=409928 peak_rss_kib=112592
+# run AdvPingPong inner=1
+AdvPingPong,1,7550
+# stats AdvPingPong fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=7872 cogMethods=20 cogMethodMs=0 cogBlocks=2 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvPingPong 7550 us
+# process AdvPingPong wall_us=391131 peak_rss_kib=111952
+# run AdvDeepPingPong inner=1
+AdvDeepPingPong,1,1648
+# stats AdvDeepPingPong fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8624 cogMethods=18 cogMethodMs=0 cogBlocks=2 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvDeepPingPong 1648 us
+# process AdvDeepPingPong wall_us=387295 peak_rss_kib=112112
+# run AdvYield inner=1
+AdvYield,1,3620
+# stats AdvYield fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=15192 cogMethods=35 cogMethodMs=0 cogBlocks=4 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvYield 3620 us
+# process AdvYield wall_us=384330 peak_rss_kib=111952
+# run AdvForkJoin inner=1
+AdvForkJoin,1,3651
+# stats AdvForkJoin fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=6656896 cogMethods=33 cogMethodMs=0 cogBlocks=1 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvForkJoin 3651 us
+# process AdvForkJoin wall_us=382034 peak_rss_kib=111904
+# run AdvFork inner=1
+AdvFork,1,3893
+# stats AdvFork fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8313824 cogMethods=37 cogMethodMs=0 cogBlocks=2 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvFork 3893 us
+# process AdvFork wall_us=379747 peak_rss_kib=111984
+# run AdvBecome inner=1
+AdvBecome,1,361
+# stats AdvBecome fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=5408 cogMethods=8 cogMethodMs=0 cogBlocks=3 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvBecome 361 us
+# process AdvBecome wall_us=394632 peak_rss_kib=112080
+# run AdvValueWithArguments inner=1
+AdvValueWithArguments,1,123297
+# stats AdvValueWithArguments fullGCs=0 fullGCMilliseconds=0 scavenges=4 scavengeMilliseconds=19 bytesAllocated=80007456 cogMethods=51 cogMethodMs=0 cogBlocks=3 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvValueWithArguments 123297 us
+# process AdvValueWithArguments wall_us=532197 peak_rss_kib=112400
+# run AdvBlocks inner=1
+AdvBlocks,1,50374
+# stats AdvBlocks fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=4 bytesAllocated=27604592 cogMethods=11 cogMethodMs=0 cogBlocks=6 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvBlocks 50374 us
+# process AdvBlocks wall_us=447010 peak_rss_kib=112000
+# run AdvPerform3 inner=1
+AdvPerform3,1,57480
+# stats AdvPerform3 fullGCs=0 fullGCMilliseconds=0 scavenges=3 scavengeMilliseconds=12 bytesAllocated=48004320 cogMethods=13 cogMethodMs=0 cogBlocks=1 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvPerform3 57480 us
+# process AdvPerform3 wall_us=459846 peak_rss_kib=112080
+# run AdvFractions inner=1
+AdvFractions,1,17463
+# stats AdvFractions fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=6676992 cogMethods=52 cogMethodMs=1 cogBlocks=1 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total AdvFractions 17463 us
+# process AdvFractions wall_us=412852 peak_rss_kib=112432
+# benchmark            runs   first_ms  steady_ms   total_ms
+# AdvPointDict            1        3.0        3.0        3.0
+# AdvPackedKeys           1        3.9        3.9        3.9
+# AdvFloatSet             1       10.3       10.3       10.3
+# AdvArrayKeys            1        6.0        6.0        6.0
+# AdvAlignedInts          1        7.1        7.1        7.1
+# AdvHugePrint            1       75.2       75.2       75.2
+# AdvBigPrint             1       22.4       22.4       22.4
+# AdvPingPong             1        7.5        7.5        7.5
+# AdvDeepPingPong         1        1.6        1.6        1.6
+# AdvYield                1        3.6        3.6        3.6
+# AdvForkJoin             1        3.7        3.7        3.7
+# AdvFork                 1        3.9        3.9        3.9
+# AdvBecome               1        0.4        0.4        0.4
+# AdvValueWithArguments      1      123.3      123.3      123.3
+# AdvBlocks               1       50.4       50.4       50.4
+# AdvPerform3             1       57.5       57.5       57.5
+# AdvFractions            1       17.5       17.5       17.5

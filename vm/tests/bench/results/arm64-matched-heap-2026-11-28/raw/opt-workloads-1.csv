@@ -1,0 +1,14 @@
+# awfy 2026-11-28 20:56 vm=/Users/schani/.cache/samaltak-arm64-bench/vm/build/samaltak image=/Users/schani/.cache/samaltak-arm64-bench/build/samaltak.image vm-args='--max-heap 256 --eden 16 --jit opt' iterations=1
+# run Recompile inner=3
+Recompile,1,139533
+# stats Recompile scavenges=1 fullGCs=0 scavengeMicroseconds=420 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=23275856 rememberedSetSize=-2 processSwitches=336 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=1959 frameFlushes=336 jitMethodsCompiled=241 jitBytecodesCompiled=10900 jitCompileMicroseconds=98881 jitCodeBytes=2396688 jitCacheFlushes=0 jitEntries=5305 jitExits=3255 jitResumes=5089 jitOsrEntries=5 jitCompileFailures=1 jitInlineCacheMisses=11420 jitInlineCacheLinks=8746 jitPolymorphicCaches=620 jitMegamorphicSites=78 jitBlockCacheMisses=372 jitPrimitiveCalls=9960 jitFrameWalks=36103 optMethodsCompiled=185 optBytecodesCompiled=9456 optCompileMicroseconds=98642 optCodeBytes=2331936 optDeoptimizations=22 optOsrEntries=67 optInvalidations=22 optCompileFailures=4 optRuntimeSends=3 tenureAge=0 cpuTimeReconciles=315 timerArms=87 optBackgroundQueued=18 optBackgroundInstalled=12 optBackgroundDiscarded=6
+# total Recompile 139533 us
+# process Recompile wall_us=216824 peak_rss_kib=104112
+# run TextRendering inner=200
+TextRendering,1,59123
+# stats TextRendering scavenges=12 fullGCs=0 scavengeMicroseconds=861 fullGCMicroseconds=0 oldBytesUsed=1172832 oldBudget=0 edenBytes=0 bytesAllocated=205158208 rememberedSetSize=-10 processSwitches=878 bytesTenured=1172832 weakSlotsCleared=0 contextsMaterialized=2793 frameFlushes=878 jitMethodsCompiled=114 jitBytecodesCompiled=6640 jitCompileMicroseconds=19266 jitCodeBytes=578240 jitCacheFlushes=0 jitEntries=3692 jitExits=3341 jitResumes=3283 jitOsrEntries=41 jitCompileFailures=0 jitInlineCacheMisses=713 jitInlineCacheLinks=592 jitPolymorphicCaches=15 jitMegamorphicSites=0 jitBlockCacheMisses=29 jitPrimitiveCalls=855260 jitFrameWalks=20440 optMethodsCompiled=31 optBytecodesCompiled=4394 optCompileMicroseconds=18838 optCodeBytes=465384 optDeoptimizations=4 optOsrEntries=214 optInvalidations=4 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=251 timerArms=48 optBackgroundQueued=4 optBackgroundInstalled=4 optBackgroundDiscarded=1
+# total TextRendering 59123 us
+# process TextRendering wall_us=129926 peak_rss_kib=99248
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Recompile               1      139.5      139.5      139.5
+# TextRendering           1       59.1       59.1       59.1

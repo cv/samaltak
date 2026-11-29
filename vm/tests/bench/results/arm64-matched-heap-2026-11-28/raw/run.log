@@ -1,0 +1,222 @@
+2026-11-28 19:45:01 run start
+2026-11-28 19:52:41 start opt-awfy-1.csv (try 1, load 2.72)
+2026-11-28 19:52:44 done opt-awfy-1.csv
+2026-11-28 19:52:44 start baseline-awfy-1.csv (try 1, load 2.83)
+2026-11-28 19:52:46 done baseline-awfy-1.csv
+2026-11-28 19:52:46 start none-awfy-1.csv (try 1, load 2.92)
+2026-11-28 19:52:51 done none-awfy-1.csv
+2026-11-28 20:53:55 start pharo12-awfy-1.csv (try 1, load 2.71)
+2026-11-28 20:54:03 done pharo12-awfy-1.csv
+2026-11-28 20:54:03 start pharo14-awfy-1.csv (try 1, load 2.66)
+2026-11-28 20:54:11 done pharo14-awfy-1.csv
+2026-11-28 20:54:11 start opt-micro-1.csv (try 1, load 2.40)
+2026-11-28 20:54:12 done opt-micro-1.csv
+2026-11-28 20:54:12 start baseline-micro-1.csv (try 1, load 2.40)
+2026-11-28 20:54:13 done baseline-micro-1.csv
+2026-11-28 20:54:13 start none-micro-1.csv (try 1, load 2.40)
+2026-11-28 20:54:15 done none-micro-1.csv
+2026-11-28 20:54:15 start pharo12-micro-1.csv (try 1, load 2.45)
+2026-11-28 20:54:19 done pharo12-micro-1.csv
+2026-11-28 20:54:19 start pharo14-micro-1.csv (try 1, load 2.49)
+2026-11-28 20:54:24 done pharo14-micro-1.csv
+2026-11-28 20:54:24 start opt-realworld-1.csv (try 1, load 2.49)
+2026-11-28 20:54:31 done opt-realworld-1.csv
+2026-11-28 20:54:31 start baseline-realworld-1.csv (try 1, load 2.71)
+2026-11-28 20:54:39 done baseline-realworld-1.csv
+2026-11-28 20:54:39 start none-realworld-1.csv (try 1, load 2.61)
+2026-11-28 20:55:01 done none-realworld-1.csv
+2026-11-28 20:55:21 start pharo12-realworld-1.csv (try 1, load 2.69)
+2026-11-28 20:55:42 done pharo12-realworld-1.csv
+2026-11-28 20:55:42 start pharo14-realworld-1.csv (try 1, load 2.98)
+2026-11-28 20:56:07 done pharo14-realworld-1.csv
+2026-11-28 20:56:07 start opt-adverse-1.csv (try 1, load 2.95)
+2026-11-28 20:56:11 done opt-adverse-1.csv
+2026-11-28 20:56:11 start baseline-adverse-1.csv (try 1, load 2.88)
+2026-11-28 20:56:14 done baseline-adverse-1.csv
+2026-11-28 20:56:14 start none-adverse-1.csv (try 1, load 2.88)
+2026-11-28 20:56:17 done none-adverse-1.csv
+2026-11-28 20:56:17 start pharo12-adverse-1.csv (try 1, load 2.73)
+2026-11-28 20:56:25 done pharo12-adverse-1.csv
+2026-11-28 20:56:25 start pharo14-adverse-1.csv (try 1, load 2.92)
+2026-11-28 20:56:33 done pharo14-adverse-1.csv
+2026-11-28 20:56:33 start opt-workloads-1.csv (try 1, load 2.85)
+2026-11-28 20:56:34 done opt-workloads-1.csv
+2026-11-28 20:58:54 start baseline-workloads-1.csv (try 1, load 3.00)
+2026-11-28 20:58:54 done baseline-workloads-1.csv
+2026-11-28 20:58:54 start none-workloads-1.csv (try 1, load 2.92)
+2026-11-28 20:58:55 done none-workloads-1.csv
+2026-11-28 20:58:55 start opt-awfy-2.csv (try 1, load 2.92)
+2026-11-28 20:58:57 done opt-awfy-2.csv
+2026-11-28 20:58:57 start baseline-awfy-2.csv (try 1, load 2.92)
+2026-11-28 20:58:59 done baseline-awfy-2.csv
+2026-11-28 20:59:40 start pharo12-awfy-2.csv (try 1, load 2.95)
+2026-11-28 20:59:47 done pharo12-awfy-2.csv
+2026-11-28 21:02:07 start pharo14-awfy-2.csv (try 1, load 2.90)
+2026-11-28 21:02:15 done pharo14-awfy-2.csv
+2026-11-28 21:02:15 start opt-micro-2.csv (try 1, load 2.61)
+2026-11-28 21:02:17 done opt-micro-2.csv
+2026-11-28 21:02:17 start baseline-micro-2.csv (try 1, load 2.61)
+2026-11-28 21:02:18 done baseline-micro-2.csv
+2026-11-28 21:02:18 start pharo12-micro-2.csv (try 1, load 2.61)
+2026-11-28 21:02:22 done pharo12-micro-2.csv
+2026-11-28 21:02:22 start pharo14-micro-2.csv (try 1, load 2.64)
+2026-11-28 21:02:27 done pharo14-micro-2.csv
+2026-11-28 21:02:27 start opt-realworld-2.csv (try 1, load 2.59)
+2026-11-28 21:02:34 done opt-realworld-2.csv
+2026-11-28 21:02:34 start baseline-realworld-2.csv (try 1, load 2.70)
+2026-11-28 21:02:42 done baseline-realworld-2.csv
+2026-11-28 21:02:42 start pharo12-realworld-2.csv (try 1, load 2.67)
+2026-11-28 21:03:03 done pharo12-realworld-2.csv
+2026-11-28 21:03:03 start pharo14-realworld-2.csv (try 1, load 2.74)
+2026-11-28 21:03:28 done pharo14-realworld-2.csv
+2026-11-28 21:04:48 start opt-adverse-2.csv (try 1, load 2.59)
+2026-11-28 21:04:52 done opt-adverse-2.csv
+2026-11-28 21:04:52 start baseline-adverse-2.csv (try 1, load 2.46)
+2026-11-28 21:04:55 done baseline-adverse-2.csv
+2026-11-28 21:04:55 start pharo12-adverse-2.csv (try 1, load 2.42)
+2026-11-28 21:05:03 done pharo12-adverse-2.csv
+2026-11-28 21:05:03 start pharo14-adverse-2.csv (try 1, load 2.47)
+2026-11-28 21:05:11 done pharo14-adverse-2.csv
+2026-11-28 21:05:11 start opt-workloads-2.csv (try 1, load 2.70)
+2026-11-28 21:05:11 done opt-workloads-2.csv
+2026-11-28 21:05:11 start baseline-workloads-2.csv (try 1, load 2.70)
+2026-11-28 21:05:12 done baseline-workloads-2.csv
+2026-11-28 21:05:12 start opt-awfy-3.csv (try 1, load 2.70)
+2026-11-28 21:05:14 done opt-awfy-3.csv
+2026-11-28 21:05:14 start baseline-awfy-3.csv (try 1, load 2.70)
+2026-11-28 21:05:16 done baseline-awfy-3.csv
+2026-11-28 21:05:16 start pharo12-awfy-3.csv (try 1, load 2.73)
+2026-11-28 21:05:24 done pharo12-awfy-3.csv
+2026-11-28 21:05:24 start pharo14-awfy-3.csv (try 1, load 2.59)
+2026-11-28 21:05:33 done pharo14-awfy-3.csv
+2026-11-28 21:05:33 start opt-micro-3.csv (try 1, load 2.58)
+2026-11-28 21:05:34 done opt-micro-3.csv
+2026-11-28 21:05:34 start baseline-micro-3.csv (try 1, load 2.58)
+2026-11-28 21:05:35 done baseline-micro-3.csv
+2026-11-28 21:05:35 start pharo12-micro-3.csv (try 1, load 2.69)
+2026-11-28 21:05:40 done pharo12-micro-3.csv
+2026-11-28 21:05:40 start pharo14-micro-3.csv (try 1, load 2.64)
+2026-11-28 21:05:45 done pharo14-micro-3.csv
+2026-11-28 21:05:45 start opt-realworld-3.csv (try 1, load 2.67)
+2026-11-28 21:05:52 done opt-realworld-3.csv
+2026-11-28 21:05:52 start baseline-realworld-3.csv (try 1, load 2.69)
+2026-11-28 21:06:01 done baseline-realworld-3.csv
+2026-11-28 21:07:41 start pharo12-realworld-3.csv (try 1, load 2.88)
+2026-11-28 21:08:03 done pharo12-realworld-3.csv
+2026-11-28 21:08:03 start pharo14-realworld-3.csv (try 1, load 2.71)
+2026-11-28 21:08:27 done pharo14-realworld-3.csv
+2026-11-28 21:08:27 start opt-adverse-3.csv (try 1, load 2.89)
+2026-11-28 21:08:31 done opt-adverse-3.csv
+2026-11-28 21:08:31 start baseline-adverse-3.csv (try 1, load 2.74)
+2026-11-28 21:08:34 done baseline-adverse-3.csv
+2026-11-28 21:08:34 start pharo12-adverse-3.csv (try 1, load 2.74)
+2026-11-28 21:08:42 done pharo12-adverse-3.csv
+2026-11-28 21:08:42 start pharo14-adverse-3.csv (try 1, load 2.87)
+2026-11-28 21:08:51 done pharo14-adverse-3.csv
+2026-11-28 21:09:11 start opt-workloads-3.csv (try 1, load 2.82)
+2026-11-28 21:09:12 done opt-workloads-3.csv
+2026-11-28 21:09:12 start baseline-workloads-3.csv (try 1, load 2.82)
+2026-11-28 21:09:12 done baseline-workloads-3.csv
+2026-11-28 21:09:12 start extremem-opt-1.txt (try 1, load 2.82)
+2026-11-28 21:09:32 done extremem-opt-1.txt
+2026-11-28 21:09:32 start extremem-baseline-1.txt (try 1, load 2.79)
+2026-11-28 21:09:56 done extremem-baseline-1.txt
+2026-11-28 21:09:56 start extremem-pharo12-1.txt (try 1, load 2.75)
+2026-11-28 21:11:08 done extremem-pharo12-1.txt
+2026-11-28 21:12:28 start extremem-pharo14-1.txt (try 1, load 2.79)
+2026-11-28 21:14:01 done extremem-pharo14-1.txt
+2026-11-28 21:15:22 start extremem-opt-2.txt (try 1, load 2.96)
+2026-11-28 21:15:41 done extremem-opt-2.txt
+2026-11-28 21:20:42 start extremem-baseline-2.txt (try 1, load 2.99)
+2026-11-28 21:21:06 done extremem-baseline-2.txt
+2026-11-28 21:21:26 start extremem-pharo12-2.txt (try 1, load 2.77)
+2026-11-28 21:22:37 done extremem-pharo12-2.txt
+2026-11-28 21:23:37 start extremem-pharo14-2.txt (try 1, load 2.90)
+2026-11-28 21:25:11 done extremem-pharo14-2.txt
+2026-11-28 21:26:11 start extremem-opt-3.txt (try 1, load 2.76)
+2026-11-28 21:26:31 done extremem-opt-3.txt
+2026-11-28 21:33:11 start extremem-baseline-3.txt (try 1, load 2.88)
+2026-11-28 21:33:35 done extremem-baseline-3.txt
+2026-11-28 21:33:55 start extremem-pharo12-3.txt (try 1, load 2.73)
+2026-11-28 21:35:05 done extremem-pharo12-3.txt
+2026-11-28 21:35:25 start extremem-pharo14-3.txt (try 1, load 2.61)
+2026-11-28 21:36:58 done extremem-pharo14-3.txt
+2026-11-28 21:38:38 start none-1 (try 1, load 2.94)
+2026-11-28 21:38:39 done none-1
+2026-11-28 21:38:39 start baseline-1 (try 1, load 2.94)
+2026-11-28 21:38:39 done baseline-1
+2026-11-28 21:38:39 start opt-1 (try 1, load 2.94)
+2026-11-28 21:38:39 done opt-1
+2026-11-28 21:38:39 start pharo12-1 (try 1, load 2.94)
+2026-11-28 21:38:40 done pharo12-1
+2026-11-28 21:38:40 start pharo14-1 (try 1, load 2.94)
+2026-11-28 21:38:41 done pharo14-1
+2026-11-28 21:38:41 start none-2 (try 1, load 2.94)
+2026-11-28 21:38:42 done none-2
+2026-11-28 21:38:42 start baseline-2 (try 1, load 2.94)
+2026-11-28 21:38:42 done baseline-2
+2026-11-28 21:38:42 start opt-2 (try 1, load 2.86)
+2026-11-28 21:38:42 done opt-2
+2026-11-28 21:38:42 start pharo12-2 (try 1, load 2.86)
+2026-11-28 21:38:43 done pharo12-2
+2026-11-28 21:38:43 start pharo14-2 (try 1, load 2.86)
+2026-11-28 21:38:44 done pharo14-2
+2026-11-28 21:38:44 start none-3 (try 1, load 2.86)
+2026-11-28 21:38:45 done none-3
+2026-11-28 21:38:45 start baseline-3 (try 1, load 2.86)
+2026-11-28 21:38:45 done baseline-3
+2026-11-28 21:38:45 start opt-3 (try 1, load 2.86)
+2026-11-28 21:38:46 done opt-3
+2026-11-28 21:38:46 start pharo12-3 (try 1, load 2.86)
+2026-11-28 21:38:47 done pharo12-3
+2026-11-28 21:38:47 start pharo14-3 (try 1, load 2.86)
+2026-11-28 21:38:48 done pharo14-3
+2026-11-28 21:39:08 start none-4 (try 1, load 2.77)
+2026-11-28 21:39:08 done none-4
+2026-11-28 21:39:08 start baseline-4 (try 1, load 2.77)
+2026-11-28 21:39:09 done baseline-4
+2026-11-28 21:39:09 start opt-4 (try 1, load 2.77)
+2026-11-28 21:39:09 done opt-4
+2026-11-28 21:39:09 start pharo12-4 (try 1, load 2.77)
+2026-11-28 21:39:10 done pharo12-4
+2026-11-28 21:39:10 start pharo14-4 (try 1, load 2.77)
+2026-11-28 21:39:11 done pharo14-4
+2026-11-28 21:39:11 start none-5 (try 1, load 2.77)
+2026-11-28 21:39:11 done none-5
+2026-11-28 21:39:11 start baseline-5 (try 1, load 2.77)
+2026-11-28 21:39:12 done baseline-5
+2026-11-28 21:39:12 start opt-5 (try 1, load 2.77)
+2026-11-28 21:39:12 done opt-5
+2026-11-28 21:39:12 start pharo12-5 (try 1, load 2.77)
+2026-11-28 21:39:13 done pharo12-5
+2026-11-28 21:39:13 start pharo14-5 (try 1, load 2.79)
+2026-11-28 21:39:14 done pharo14-5
+2026-11-28 21:39:14 start none-6 (try 1, load 2.79)
+2026-11-28 21:39:15 done none-6
+2026-11-28 21:39:15 start baseline-6 (try 1, load 2.79)
+2026-11-28 21:39:15 done baseline-6
+2026-11-28 21:39:15 start opt-6 (try 1, load 2.79)
+2026-11-28 21:39:15 done opt-6
+2026-11-28 21:39:15 start pharo12-6 (try 1, load 2.79)
+2026-11-28 21:39:16 done pharo12-6
+2026-11-28 21:39:16 start pharo14-6 (try 1, load 2.79)
+2026-11-28 21:39:17 done pharo14-6
+2026-11-28 21:39:17 start none-7 (try 1, load 2.79)
+2026-11-28 21:39:18 done none-7
+2026-11-28 21:39:18 start baseline-7 (try 1, load 2.72)
+2026-11-28 21:39:18 done baseline-7
+2026-11-28 21:39:18 start opt-7 (try 1, load 2.72)
+2026-11-28 21:39:18 done opt-7
+2026-11-28 21:39:18 start pharo12-7 (try 1, load 2.72)
+2026-11-28 21:39:19 done pharo12-7
+2026-11-28 21:39:19 start pharo14-7 (try 1, load 2.72)
+2026-11-28 21:39:20 done pharo14-7
+2026-11-28 21:39:20 start benchmarksgame-pharo12.txt (try 1, load 2.72)
+2026-11-28 22:00:13 done benchmarksgame-pharo12.txt
+2026-11-28 22:00:13 start benchmarksgame-pharo14.txt (try 1, load 2.48)
+2026-11-28 22:18:04 done benchmarksgame-pharo14.txt
+2026-11-28 22:18:04 start compile-speed-pharo12.csv (try 1, load 2.61)
+2026-11-28 22:21:03 done compile-speed-pharo12.csv
+2026-11-28 22:21:03 start compile-speed-pharo14.csv (try 1, load 2.90)
+2026-11-28 22:28:21 done compile-speed-pharo14.csv
+2026-11-28 22:28:21 run end

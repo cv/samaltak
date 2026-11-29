@@ -73,6 +73,8 @@ The micro suite (`--suite micro`: the first table's benchmarks as AWFY benchmark
 
 `opt` takes 0.29 of Pharo 14's time on AWFY (first iterations 0.43), `baseline` 0.60; on the micro suite 0.29 and 0.49. Both win every benchmark; of the first iterations `opt` loses DeltaBlue (1.02, most of it compiling) and `baseline` ties MicroSends (1.00). `baseline` comes closest on MicroSends (0.99) and MicroBlocks (0.95), a send or a block call per turn, the code Cog makes for them, and on NBody (0.90: Float arithmetic out of line, accessors sent). Pharo 14 runs these as fast as Pharo 12 (1.01 and 0.96 of its time, `results/pharo12-cog{,-micro}-2026-11-07-*.csv`) but DeltaBlue (1.72) and MicroStrings (1.21).
 
+2026-11-28, main vs. Pharo 12 and 14 on the M2 Max: [matched-heap, whole-process results](../vm/tests/bench/results/arm64-matched-heap-2026-11-28/README.md).
+
 ### x86-64
 
 2026-11-28, main vs. Pharo 12 and 14: [matched-heap, whole-process results](../vm/tests/bench/results/amd64-matched-heap-2026-11-28/README.md) and [default-heap, steady-state results](../vm/tests/bench/results/amd64-2026-11-28/README.md).

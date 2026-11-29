@@ -1,0 +1,14 @@
+# awfy 2026-11-28 21:09 vm=/Users/schani/.cache/samaltak-arm64-bench/vm/build/samaltak image=/Users/schani/.cache/samaltak-arm64-bench/build/samaltak.image vm-args='--max-heap 256 --eden 16 --jit opt' iterations=1
+# run Recompile inner=3
+Recompile,1,146382
+# stats Recompile scavenges=1 fullGCs=0 scavengeMicroseconds=606 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=23753848 rememberedSetSize=-2 processSwitches=362 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=2081 frameFlushes=362 jitMethodsCompiled=243 jitBytecodesCompiled=12013 jitCompileMicroseconds=100770 jitCodeBytes=2427664 jitCacheFlushes=0 jitEntries=4790 jitExits=3244 jitResumes=4570 jitOsrEntries=7 jitCompileFailures=1 jitInlineCacheMisses=11372 jitInlineCacheLinks=8640 jitPolymorphicCaches=601 jitMegamorphicSites=79 jitBlockCacheMisses=428 jitPrimitiveCalls=10479 jitFrameWalks=37624 optMethodsCompiled=187 optBytecodesCompiled=10569 optCompileMicroseconds=100508 optCodeBytes=2362912 optDeoptimizations=25 optOsrEntries=274 optInvalidations=25 optCompileFailures=4 optRuntimeSends=2 tenureAge=0 cpuTimeReconciles=322 timerArms=94 optBackgroundQueued=20 optBackgroundInstalled=14 optBackgroundDiscarded=6
+# total Recompile 146382 us
+# process Recompile wall_us=228580 peak_rss_kib=104000
+# run TextRendering inner=200
+TextRendering,1,60635
+# stats TextRendering scavenges=12 fullGCs=0 scavengeMicroseconds=975 fullGCMicroseconds=0 oldBytesUsed=1174176 oldBudget=0 edenBytes=0 bytesAllocated=205155968 rememberedSetSize=-10 processSwitches=868 bytesTenured=1174176 weakSlotsCleared=0 contextsMaterialized=2777 frameFlushes=868 jitMethodsCompiled=114 jitBytecodesCompiled=6640 jitCompileMicroseconds=19783 jitCodeBytes=578240 jitCacheFlushes=0 jitEntries=3649 jitExits=3317 jitResumes=3246 jitOsrEntries=35 jitCompileFailures=0 jitInlineCacheMisses=713 jitInlineCacheLinks=592 jitPolymorphicCaches=15 jitMegamorphicSites=0 jitBlockCacheMisses=31 jitPrimitiveCalls=855238 jitFrameWalks=20434 optMethodsCompiled=31 optBytecodesCompiled=4394 optCompileMicroseconds=19362 optCodeBytes=465384 optDeoptimizations=4 optOsrEntries=213 optInvalidations=4 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=256 timerArms=49 optBackgroundQueued=4 optBackgroundInstalled=4 optBackgroundDiscarded=1
+# total TextRendering 60635 us
+# process TextRendering wall_us=137906 peak_rss_kib=99248
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Recompile               1      146.4      146.4      146.4
+# TextRendering           1       60.6       60.6       60.6

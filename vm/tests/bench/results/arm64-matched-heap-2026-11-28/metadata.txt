@@ -1,0 +1,23 @@
+Measured main revision: 11db0f950ab469599b47c45609b5dc93d4c8a5e5 Preserve agent transcript scroll anchors during resize
+Build: make -j8 NO_PGO=1 vm seed image
+Samaltak: --max-heap 256 --eden 16
+Pharo: --maxOldSpaceSize=268435456 --edenSize=24133632
+Gate: every step started at 1-minute load <= 3 (run.log)
+ProductName:  macOS
+ProductVersion:  26.7.3
+BuildVersion:  25G342
+Darwin 25.6.0 arm64
+CPU, cores, memory bytes: Apple M2 Max 12 103079215104
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+SDL 3.4.16
+
+Pharo probe [old cap, startup old bytes, mapped young bytes, eden bytes]:
+Pharo 12: #(268435456 87293952 25165824 18270368)
+Pharo 14: #(268435456 92340224 25165824 18270368)
+
+a30e4557e4066a99e7feec4ba9efe7e93cb546c299bc21d35fe6bd9c5f9f8e37  vm/build/samaltak
+91165a4a9972505d36fe57ca691448dd9baa5b908bc68318f1a5cecfe2a61371  build/samaltak.image
+034c00b676fc2800047e627622ec4f5c2f943c7d9ca0d929e764457bcff5c683  ~/.cache/pharo12/bench.image
+1a97a5c6254e9c71020398f11a82090a8cfb721d94dbcbcf1f26aa3b828bfd0e  ~/.cache/pharo14/bench.image
+99afaebb23aabc921fdb06f5358591a88c3d3fea5b051b92f8b69122eb1d0bf9  ~/.cache/pharo12/vm/Pharo.app/Contents/MacOS/Pharo
+13b550a4eb17071123374cc6d0ed8376eed7261972e9aa099ab92d92c22fbbaa  ~/.cache/pharo14/vm/Pharo.app/Contents/MacOS/Pharo
