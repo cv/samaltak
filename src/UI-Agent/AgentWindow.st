@@ -20,7 +20,7 @@ setConversation: anAgentConversation origin: aToolOrNil account: anAccount
 	origin := aToolOrNil.
 	account := anAccount.
 	transcript := AgentTranscript new conversation: conversation; name: 'transcript'; yourself.
-	pane := ScrollPane new content: transcript; yourself.
+	pane := AgentTranscriptPane new content: transcript; yourself.
 	card := AgentLoginCard new name: 'login'; yourself.
 	card signInButton action: [self signIn].
 	askEditor := AgentInputEditor new name: 'ask'; title: 'ask'; highlighting: false; font: #ui; yourself.
@@ -130,6 +130,7 @@ update
 	pane visible: signedIn.
 	card visible: signedIn not.
 	atEnd := pane scrollOffset + pane scrollVisible >= (pane scrollTotal - 20).
+	pane clearResizeAnchor.
 	transcript sync.
 	pane layout.
 	atEnd ifTrue: [pane scrollOffset: pane scrollTotal].
