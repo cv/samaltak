@@ -355,6 +355,29 @@ Causes:
 
 Tried, and Samaltak won: large heaps, old→young stores, large objects, weak arrays, tenuring; strings, streams, sorting, deep copies; polymorphic sends to 4–8 classes, non-local returns, unwinding, context walks, reflection, LargeInteger hashing arithmetic.
 
+A second round (2026-11-29) added 6 workloads; of the 17 above, only AdvBecome still loses ([matched-heap results](../vm/tests/bench/results/amd64-matched-heap-2026-11-28/README.md)). Same machine, CPU time, steady state, median of 3 invocations of 15 iterations interleaved `opt`, `baseline`, Pharo 12, Pharo 14 (`vm/tests/bench/results/amd64-adverse-2026-11-29/`), ms:
+
+| benchmark | what | `opt` | `baseline` | Pharo 12 | Pharo 14 | `opt` / Pharo 12 | `opt` / Pharo 14 |
+|---|---|---|---|---|---|---|---|
+| AdvIdWindow | Dictionary of 4,000 consecutive Integer keys; 20,000 times the oldest removed, the next added | 808.7 | 1664.5 | 3.6 | 3.5 | 225 | 231 |
+| AdvRemoveInOrder | Dictionary of keys 1–14,000 emptied in key order | 1001.3 | 2011.2 | 2.6 | 2.6 | 385 | 385 |
+| AdvDenseIds | Dictionary of ids 1–20,000 probed with 20,000 random ids; Set of 1–20,000 plus 20,000 random Integers | 538.0 | 538.0 | 7.5 | 8.4 | 72 | 64 |
+| AdvWidenString | 40 100-character Strings each given a € with `at:put:` | 723.7 | 702.0 | 0.7 | 0.6 | 1034 | 1206 |
+| AdvReshape | a class with 25 live instances gets an instance variable and loses it | 979.4 | 971.2 | 13.8 | 104.5 | 71 | 9.4 |
+| AdvAllInstances | `allInstances` of a class with 1,000 instances, 20 times | 390.5 | 400.3 | 79.1 | 94.6 | 4.9 | 4.1 |
+| AdvBecome | as above | 915.6 | 874.6 | 0.8 | 0.7 | 1145 | 1308 |
+
+Causes:
+
+- Integer keys: `SmallInteger>>hash` is the value (`SmallInteger.st:75`), so consecutive keys sit in consecutive slots: one cluster. Removing a key walks the rest of its cluster (`HashedCollection>>removeIndex:`, `HashedCollection.st:67`): removing the lowest key of AdvIdWindow's window visits the other 3,999, AdvRemoveInOrder's removals visit n²/2 keys. A key absent from AdvDenseIds whose slot falls in the cluster of 1–20,000 probes to its end (`Dictionary.st:219`, `Set.st:76`). Pharo's `SmallInteger>>hash` is `hashMultiply`. Quadratic: the ratios grow with the window and table (screening, `opt`: a window of 20,000 keys over 20,000 steps 3567 ms, Pharo 12 5.6, 637×).
+- AdvWidenString: storing a Character above 255 into a ByteString makes it a WideString with `becomeForward:` (`ByteString.st:9`), a full GC each (18 ms here, as AdvBecome's).
+- AdvReshape: `ClassBuilder` migrates each live instance with its own `becomeForward:` (`ClassBuilder.st:114`), a full GC per instance; Pharo forwards them all at once. Pharo 14's class builder takes 7.6× Pharo 12's time.
+- AdvAllInstances: `allInstances` does a full GC first (`ObjectPrimitives.st:233`).
+
+Not in the suite: more machine code than the code cache holds. Baseline code takes about 94 bytes per bytecode; when the 64 MB cache (`--jit-cache`, at most 128) is full, all code is dropped and what runs again is compiled again (`JitRuntime>>requestFlush`). 20,000 generated methods of 5 statements, sent by 100 generated methods of 200 sends each, 3 passes: `opt` 246 ms a pass, `baseline` 224, `--jit none` 7.8, Pharo 12 8.7 (screening, best of 3; 80 MB compiled and 1–2 flushes a pass). With `--jit-cache 128`, 16.5 ms.
+
+Smaller losses of `opt` in screening: uncontended `Mutex`/`Semaphore>>critical:` (2.9–3.4×; in the suite's form Samaltak was faster), `ifCurtailed:` (4.4×, likewise), installing methods with `addSelectorSilently:withMethod:` after 2,000 classes' methods ran (2.0×), `ensure:` (1.7×), Float `printString` (1.7×). Samaltak won the others screened, among them Unicode, Symbols, LargeInteger multiplication, division, `sqrtFloor` and bit operations, Float functions and parsing, exceptions (`retry`, `pass`, resumption 30 frames deep), Bag, SortedCollection, OrderedCollection queues, `respondsTo:`, megamorphic sends to 300 and 2,000 classes, methods of 1,500 statements, type changes between phases, Delay, SharedQueue, Process termination.
+
 ## Extremem
 
 [Extremem](https://github.com/corretto/heapothesys/tree/master/Extremem) (Amazon, Apache-2.0, `extremem/NOTICE`) is a GC workload modelled on an in-memory store. Simulated customers search 20 000 products by keyword, ponder a randomly written review of each match for 200 s, then buy (40 %), save for later (40 %, kept 10 minutes) or abandon. Server threads transact the sales, expire the saved products and every minute or so replace customers and products, which mutates the old generation. With its defaults, the 1440 customers' pending reviews are the bulk of a live set of ~110 MB (Java), refreshed at ~0.5–1 GB/s of allocation.

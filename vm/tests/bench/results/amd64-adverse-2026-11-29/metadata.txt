@@ -1,0 +1,23 @@
+Samaltak: cf8cbd354be32d009971806915efdf77cc0f2db2 plus the new Adverse workloads (uncommitted when run)
+Build: make -j2 CC=cc NO_PGO=1 image
+Pharo Linux x86-64 distributions fetched 2026-11-29 from get.pharo.org/64/{120,140}+vm.
+Pharo 12: 7d5f14c image; Built from: v10.3.13+0.b3d41c1 - Commit: b3d41c1 - Date: 2026-11-24 13:14:38 +0100
+Pharo 14: e158459 image; Built from: v12.0.7-beta+0.8a80d72 - Commit: 8a80d72 - Date: 2026-11-24 14:49:20 +0100
+Run: awfy.sh --cpu -n 15, default heaps, 3 rounds interleaved opt, baseline, Pharo 12, Pharo 14
+
+Debian GNU/Linux 12 (bookworm)
+Linux 6.1.0-57-cloud-amd64 x86_64 GNU/Linux
+cc (Debian 12.2.0-14+deb12u1) 12.2.0
+Architecture:                            x86_64
+CPU(s):                                  2
+Model name:                              AMD EPYC 7B13
+Thread(s) per core:                      2
+Core(s) per socket:                      1
+Hypervisor vendor:                       KVM
+
+df761d151b8fd5651919902235bc95f13ca5865580148de9beb669af387b4a32  vm/build/samaltak
+6b4d7625803c71089e2dc8a90ca866369f3009f5e94c6598878de5f54d0b78a3  build/samaltak.image
+034c00b676fc2800047e627622ec4f5c2f943c7d9ca0d929e764457bcff5c683  ~/.cache/pharo12/Pharo.image
+b3265c04d401d48c141f939436c7154b04febfff35dac4d1b69a660cba555f8f  ~/.cache/pharo14/Pharo.image
+6bb6cf054260be1b7df396b52369cf7a83c43a9dbe6001d118fefb49e3812372  ~/.cache/pharo12/pharo-vm/lib/pharo
+12ecf23d5afa3391b766e56c55656fca970dfc6619b02cacd82b16a74bb5a72f  ~/.cache/pharo14/pharo-vm/lib/pharo

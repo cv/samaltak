@@ -11,7 +11,7 @@ AWFY="Bounce CD DeltaBlue Havlak Json List Mandelbrot NBody Permute Queens Richa
 MICRO="MicroFib MicroLoop MicroFloats MicroSends MicroBlocks MicroDict MicroStrings MicroAlloc MicroFactorial"
 WORKLOADS="Recompile TextRendering"
 REALWORLD="BinaryTrees Fasta KNucleotide ReverseComplement SpectralNorm Pidigits Strings Dictionaries OrderedCollections Sorting Enumeration PrintParse Exceptions Megamorphic DeepRecursion Perform"
-ADVERSE="AdvPointDict AdvPackedKeys AdvFloatSet AdvArrayKeys AdvAlignedInts AdvHugePrint AdvBigPrint AdvPingPong AdvDeepPingPong AdvYield AdvForkJoin AdvFork AdvBecome AdvValueWithArguments AdvBlocks AdvPerform3 AdvFractions"
+ADVERSE="AdvPointDict AdvPackedKeys AdvFloatSet AdvArrayKeys AdvAlignedInts AdvHugePrint AdvBigPrint AdvPingPong AdvDeepPingPong AdvYield AdvForkJoin AdvFork AdvBecome AdvValueWithArguments AdvBlocks AdvPerform3 AdvFractions AdvIdWindow AdvRemoveInOrder AdvDenseIds AdvWidenString AdvReshape AdvAllInstances"
 
 usage() {
     cat <<EOF
