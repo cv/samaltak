@@ -39,6 +39,13 @@ translate: image
 	$(VM) $(OUT)/samaltak.image --headless --eval "[VMTranslator generateVM. 'ok'] on: Error do: [:e | e messageText]"
 	$(MAKE) -C vm
 
+# Compile the VM directly from Lowtalk to native ARM64 Mach-O without generating C or invoking a C compiler.
+vm-direct: image
+	$(VM) $(OUT)/samaltak.image --headless --eval "LowtalkCompiler buildPlatformVMTo: '$(OUT)/samaltak-direct'"
+
+vm-direct-headless: image
+	$(VM) $(OUT)/samaltak.image --headless --eval "LowtalkCompiler buildHeadlessVMTo: '$(OUT)/samaltak-direct-headless'"
+
 # The image's tests under each JIT, every method compiled on its first activation (under opt also optimized after
 # one more, and again with deoptimization stress); Tests-Kernel also with a code cache small enough to flush
 # repeatedly. Use 3 MB on x86-64 to avoid pathological recompilation.
@@ -342,6 +349,6 @@ clean:
 	$(MAKE) -C vm clean
 	rm -rf build vm/build/ffi-test-exports vm/build/ffi-no-platform
 
-.PHONY: all vm seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test video mindblown-video jit-video clean
+.PHONY: all vm vm-direct vm-direct-headless seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test video mindblown-video jit-video clean
 
 .PHONY: test-ffi-bigint-owned test-ffi-gpu-paged test-ffi-headless test-ffi-no-platform test-ffi-display
