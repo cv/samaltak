@@ -1,5 +1,5 @@
 Object subclass: #LTCBuilder
-	instanceVariableNames: 'translator module abi function currentBlock labels breakStack localCTypes localIRTypes allocaMap pinnedMap externVarMap opsTableAddr includeTestExports'
+	instanceVariableNames: 'translator module abi function currentTModule staticGlobalsByModule currentBlock labels breakStack localCTypes localIRTypes allocaMap pinnedMap externVarMap opsTableAddr includeTestExports'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -15,6 +15,7 @@ setTranslator: aVMTranslator abi: anABI
 	translator := aVMTranslator.
 	abi := anABI.
 	module := LTCModule abi: anABI.
+	staticGlobalsByModule := IdentityDictionary new.
 	includeTestExports := false
 !
 includeTestExports: aBoolean
@@ -34,20 +35,33 @@ buildGlobals
 	translator translatedModules do: [:tmod |
 		(tmod globals values asSortedCollection: [:a :b | a name <= b name]) do: [:g |
 			(g isModuleReference or: [g isRegister]) ifFalse: [
-				self buildGlobal: g]]]
+				self buildGlobal: g inModule: tmod]]]
 !
-buildGlobal: aTGlobal
-	| sz align glob |
+buildGlobal: aTGlobal inModule: aTModule
+	| sz align isStatic symName glob |
 	sz := abi sizeOfType: aTGlobal type.
 	align := abi alignmentOfType: aTGlobal type.
-	glob := LTCGlobal name: aTGlobal cName size: sz alignment: align static: aTGlobal isUsedOutside not.
+	isStatic := aTGlobal isUsedOutside not.
+	symName := isStatic
+		ifTrue: [aTModule name , '__' , aTGlobal cName]
+		ifFalse: [aTGlobal cName].
+	glob := LTCGlobal name: symName size: sz alignment: align static: isStatic.
 	glob cType: aTGlobal type.
 	aTGlobal initialValue notNil ifTrue: [
 		| bytes |
 		bytes := ByteArray new: sz.
 		self writeLiteral: aTGlobal initialValue type: aTGlobal type into: bytes at: 0 global: glob.
 		glob initData: bytes].
-	module addGlobal: glob
+	module addGlobal: glob.
+	isStatic ifTrue: [
+		(staticGlobalsByModule at: aTModule ifAbsentPut: [Dictionary new])
+			at: aTGlobal cName put: glob]
+!
+resolveGlobal: aName
+	currentTModule notNil ifTrue: [
+		(staticGlobalsByModule at: currentTModule ifAbsent: [nil]) ifNotNil: [:map |
+			(map at: aName ifAbsent: [nil]) ifNotNil: [:glob | ^glob]]].
+	^module globalNamed: aName
 !
 writeLiteral: aLiteral type: aCType into: aByteArray at: byteOffset global: anLTCGlobal
 	| t strIdx |
@@ -150,6 +164,7 @@ predeclareFunctions: cFunctions
 buildFunction: aTCFunction
 	| tf fn |
 	tf := aTCFunction function.
+	currentTModule := tf module.
 	fn := module functionNamed: tf cName.
 	(tf hasPragma: #approvedFFIDispatch) ifTrue: [
 		^self buildApprovedFFIDispatch: fn tFunction: tf].
@@ -166,12 +181,13 @@ buildFunction: aTCFunction
 	self finishFunction: aTCFunction
 !
 prepareFunction: aTCFunction
-	| tf ft entry addrTaken opsDecl |
+	| tf ft entry addrTaken jtDecl pinnedNames nextPinReg |
 	tf := aTCFunction function.
 	ft := tf functionType.
-	"Detect ops jump table -> interpreter loop function"
-	opsDecl := aTCFunction locals detect: [:d | d name = 'ops' and: [d isStatic]] ifNone: [nil].
-	opsDecl notNil ifTrue: [function isInterpreter: true].
+	"Detect any static label-address jump table (computed goto dispatch)."
+	jtDecl := aTCFunction locals detect: [:d |
+		d isStatic and: [d initializer notNil and: [d initializer includesSubstring: '&&']]] ifNone: [nil].
+	jtDecl notNil ifTrue: [function hasComputedGoto: true].
 	"Collect all label names upfront so forward gotos resolve immediately."
 	entry := function newBlock: 'entry'.
 	currentBlock := entry.
@@ -198,26 +214,29 @@ prepareFunction: aTCFunction
 				addr := self emit: #allocaAddr type: #ptr operands: #() aux: al.
 				self emit: #store type: #void operands: {addr. pInst} aux: 0]
 			ifFalse: [self writeVar: pName value: pInst in: entry]].
-	"In interpreter loop, pin core VM state registers to x19..x23 (plus ops in x24), leaving x25..x28 free for regalloc."
-	function isInterpreter ifTrue: [
-		| pinSpecs |
-		pinSpecs := #(('ip' 19) ('sp' 20) ('fp' 21) ('lits' 22) ('fr' 23)).
-		pinSpecs do: [:spec |
-			pinnedMap at: spec first put: spec second.
-			function pinnedVars at: spec first put: spec second]].
+	"In computed-goto dispatch functions, automatically pin up to 5 hottest dispatch-carried state locals (and the jump table base) to callee-saved GPRs x19..x24."
+	nextPinReg := 19.
+	jtDecl notNil ifTrue: [
+		pinnedNames := self selectPinnedLocalsForComputedGoto: aTCFunction addrTaken: addrTaken jumpTableDecl: jtDecl.
+		pinnedNames do: [:nm |
+			pinnedMap at: nm put: nextPinReg.
+			function pinnedVars at: nm put: nextPinReg.
+			function pinnedRegs add: nextPinReg.
+			nextPinReg := nextPinReg + 1]].
 	"Set up locals."
 	aTCFunction locals do: [:decl |
 		| nm ct |
 		nm := decl name.
 		ct := decl type.
-		nm = 'ops' ifTrue: [
+		decl == jtDecl ifTrue: [
 			| targetBlocks jt |
 			targetBlocks := self parseOpsTableInitializer: decl initializer.
 			jt := function newJumpTable: targetBlocks.
+			jt pinnedReg: nextPinReg.
+			function pinnedRegs add: nextPinReg.
 			opsTableAddr := self emit: #jumpTableAddr type: #ptr operands: #() aux: jt.
-			function isInterpreter ifTrue: [
-				"Pin ops table address to x24"
-				self emit: #writePinned type: #void operands: {opsTableAddr} aux: 24]]
+			self emit: #writePinned type: #void operands: {opsTableAddr} aux: nextPinReg.
+			nextPinReg := nextPinReg + 1]
 		ifFalse: [
 			localCTypes at: nm put: ct.
 			localIRTypes at: nm put: (LTCType fromCType: ct).
@@ -372,6 +391,138 @@ collectAddressTakenIn: aNode into: aSet
 		self collectAddressTakenIn: aNode ifTrue into: aSet.
 		self collectAddressTakenIn: aNode ifFalse into: aSet.
 		^self]
+!
+selectPinnedLocalsForComputedGoto: aTCFunction addrTaken: addrTaken jumpTableDecl: jtDecl
+	"Select up to 5 non-address-taken 64-bit scalar locals that are most frequently live-in across computed-goto labels."
+	| cands liveIn refs written ranked |
+	cands := Set new.
+	aTCFunction locals do: [:decl |
+		(decl ~~ jtDecl and: [(addrTaken includes: decl name) not]) ifTrue: [
+			| ct irT |
+			ct := decl type.
+			(ct isStruct not and: [ct isArray not]) ifTrue: [
+				irT := LTCType fromCType: ct.
+				((LTCType is64Bit: irT) and: [(LTCType isFloat: irT) not]) ifTrue: [
+					cands add: decl name]]]].
+	cands isEmpty ifTrue: [^#()].
+	liveIn := Dictionary new.
+	refs := Dictionary new.
+	written := Set new.
+	self analyzeDispatchStateIn: aTCFunction body candidates: cands written: written liveIn: liveIn refs: refs.
+	ranked := (cands select: [:nm | (liveIn at: nm ifAbsent: [0]) > 0]) asOrderedCollection.
+	ranked sort: [:a :b |
+		| sa sb |
+		sa := ((liveIn at: a ifAbsent: [0]) * 4) + (refs at: a ifAbsent: [0]).
+		sb := ((liveIn at: b ifAbsent: [0]) * 4) + (refs at: b ifAbsent: [0]).
+		sa = sb ifTrue: [a < b] ifFalse: [sa > sb]].
+	^ranked size > 5 ifTrue: [(ranked copyFrom: 1 to: 5) asArray] ifFalse: [ranked asArray]
+!
+analyzeDispatchStateIn: aNode candidates: cands written: written liveIn: liveIn refs: refs
+	aNode isNil ifTrue: [^self].
+	(aNode isKindOf: CLabel) ifTrue: [
+		written removeAll.
+		^self].
+	(aNode isKindOf: CVarRef) ifTrue: [
+		| nm |
+		nm := aNode name.
+		(cands includes: nm) ifTrue: [
+			refs at: nm put: (refs at: nm ifAbsent: [0]) + 1.
+			(written includes: nm) ifFalse: [
+				liveIn at: nm put: (liveIn at: nm ifAbsent: [0]) + 1]].
+		^self].
+	(aNode isKindOf: CBlock) ifTrue: [
+		aNode statements do: [:s |
+			self analyzeDispatchStateIn: s candidates: cands written: written liveIn: liveIn refs: refs].
+		^self].
+	(aNode isKindOf: CExprStatement) ifTrue: [
+		^self analyzeDispatchStateIn: aNode expression candidates: cands written: written liveIn: liveIn refs: refs].
+	(aNode isKindOf: CReturn) ifTrue: [
+		^self analyzeDispatchStateIn: aNode expression candidates: cands written: written liveIn: liveIn refs: refs].
+	(aNode isKindOf: CIf) ifTrue: [
+		| wThen wElse |
+		self analyzeDispatchStateIn: aNode condition candidates: cands written: written liveIn: liveIn refs: refs.
+		wThen := written copy.
+		self analyzeDispatchStateIn: aNode thenBlock candidates: cands written: wThen liveIn: liveIn refs: refs.
+		aNode elseBlock notNil ifTrue: [
+			wElse := written copy.
+			self analyzeDispatchStateIn: aNode elseBlock candidates: cands written: wElse liveIn: liveIn refs: refs.
+			wThen do: [:nm | (wElse includes: nm) ifTrue: [written add: nm]]].
+		^self].
+	(aNode isKindOf: CWhile) ifTrue: [
+		self analyzeDispatchStateIn: aNode condition candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode body candidates: cands written: written copy liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CFor) ifTrue: [
+		self analyzeDispatchStateIn: aNode init candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode condition candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode body candidates: cands written: written copy liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode step candidates: cands written: written copy liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CSwitch) ifTrue: [
+		self analyzeDispatchStateIn: aNode expression candidates: cands written: written liveIn: liveIn refs: refs.
+		aNode cases do: [:c |
+			self analyzeDispatchStateIn: c value candidates: cands written: written copy liveIn: liveIn refs: refs].
+		self analyzeDispatchStateIn: aNode defaultBlock candidates: cands written: written copy liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CStatementExpr) ifTrue: [
+		self analyzeDispatchStateIn: aNode block candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode result candidates: cands written: written liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CBinary) ifTrue: [
+		(aNode operator = '=' and: [aNode left isKindOf: CVarRef]) ifTrue: [
+			| nm |
+			self analyzeDispatchStateIn: aNode right candidates: cands written: written liveIn: liveIn refs: refs.
+			nm := aNode left name.
+			(cands includes: nm) ifTrue: [
+				refs at: nm put: (refs at: nm ifAbsent: [0]) + 1.
+				written add: nm].
+			^self].
+		((aNode operator = '+=' or: [aNode operator = '-=']) and: [aNode left isKindOf: CVarRef]) ifTrue: [
+			| nm |
+			self analyzeDispatchStateIn: aNode right candidates: cands written: written liveIn: liveIn refs: refs.
+			nm := aNode left name.
+			(cands includes: nm) ifTrue: [
+				refs at: nm put: (refs at: nm ifAbsent: [0]) + 1.
+				(written includes: nm) ifFalse: [liveIn at: nm put: (liveIn at: nm ifAbsent: [0]) + 1].
+				written add: nm].
+			^self].
+		self analyzeDispatchStateIn: aNode left candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode right candidates: cands written: written liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CUnary) ifTrue: [
+		^self analyzeDispatchStateIn: aNode operand candidates: cands written: written liveIn: liveIn refs: refs].
+	(aNode isKindOf: CCast) ifTrue: [
+		^self analyzeDispatchStateIn: aNode operand candidates: cands written: written liveIn: liveIn refs: refs].
+	(aNode isKindOf: CCall) ifTrue: [
+		aNode function isString ifFalse: [
+			self analyzeDispatchStateIn: aNode function candidates: cands written: written liveIn: liveIn refs: refs].
+		(aNode function isString and: [#('__builtin_add_overflow' '__builtin_sub_overflow' '__builtin_mul_overflow') includes: aNode function])
+			ifTrue: [
+				| outArg |
+				self analyzeDispatchStateIn: (aNode arguments at: 1) candidates: cands written: written liveIn: liveIn refs: refs.
+				self analyzeDispatchStateIn: (aNode arguments at: 2) candidates: cands written: written liveIn: liveIn refs: refs.
+				outArg := aNode arguments at: 3.
+				((outArg isKindOf: CUnary) and: [outArg operand isKindOf: CVarRef]) ifTrue: [
+					| nm |
+					nm := outArg operand name.
+					(cands includes: nm) ifTrue: [
+						refs at: nm put: (refs at: nm ifAbsent: [0]) + 1.
+						written add: nm]]]
+			ifFalse: [
+				aNode arguments do: [:a |
+					self analyzeDispatchStateIn: a candidates: cands written: written liveIn: liveIn refs: refs]].
+		^self].
+	(aNode isKindOf: CIndex) ifTrue: [
+		self analyzeDispatchStateIn: aNode base candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode index candidates: cands written: written liveIn: liveIn refs: refs.
+		^self].
+	(aNode isKindOf: CMember) ifTrue: [
+		^self analyzeDispatchStateIn: aNode base candidates: cands written: written liveIn: liveIn refs: refs].
+	(aNode isKindOf: CConditional) ifTrue: [
+		self analyzeDispatchStateIn: aNode condition candidates: cands written: written liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode ifTrue candidates: cands written: written copy liveIn: liveIn refs: refs.
+		self analyzeDispatchStateIn: aNode ifFalse candidates: cands written: written copy liveIn: liveIn refs: refs.
+		^self]
 ! !
 
 !LTCBuilder methodsFor: 'SSA construction'!
@@ -409,8 +560,8 @@ readVarRecursive: aName type: irType in: aBlock
 addPhiOperands: aName type: irType phi: aPhi in: aBlock
 	| preds vals |
 	preds := aBlock predecessors asArray.
-	"In interpreter, handler entry blocks are reached by computedGoto; skip computedGoto predecessors for non-register local phis."
-	function isInterpreter ifTrue: [
+	"In computed-goto functions, dispatch targets have all computedGoto blocks as predecessors; skip those edges for non-pinned local phis."
+	function hasComputedGoto ifTrue: [
 		preds := preds reject: [:p | p terminator notNil and: [p terminator op == #computedGoto]]].
 	preds isEmpty ifTrue: [
 		| z |
@@ -742,7 +893,7 @@ lowerVarRef: aCVarRef
 	(localIRTypes includesKey: nm) ifTrue: [
 		^self readVar: nm type: (localIRTypes at: nm) in: currentBlock].
 	"4. Module global (or vm_primitive_table / vm_primitive_count)"
-	(module globalNamed: nm) ifNotNil: [:glob |
+	(self resolveGlobal: nm) ifNotNil: [:glob |
 		| addr |
 		addr := self emit: #globalAddr type: #ptr operands: #() aux: glob.
 		ct := glob cType.
@@ -800,7 +951,7 @@ lvalueAddress: aCExpr
 		nm := aCExpr name.
 		(allocaMap includesKey: nm) ifTrue: [
 			^self emit: #allocaAddr type: #ptr operands: #() aux: (allocaMap at: nm)].
-		(module globalNamed: nm) ifNotNil: [:glob |
+		(self resolveGlobal: nm) ifNotNil: [:glob |
 			^self emit: #globalAddr type: #ptr operands: #() aux: glob].
 		module noteExtern: nm.
 		^self emit: #globalAddr type: #ptr operands: #() aux: nm].

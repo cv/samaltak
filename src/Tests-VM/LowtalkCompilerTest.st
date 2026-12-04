@@ -42,6 +42,29 @@ testSampleDirectUnoptimized
 	self assert: (run output copyFrom: 1 to: expected size) equals: expected.
 	self assert: ((run output allButFirst: expected size) beginsWith: 'argc=1 ')
 !
+testSampleDirectPGO
+	| dir metaPath rawPath profPath genExe useExe genComp genRun prof useComp useRun expected |
+	dir := self scratchDirectory.
+	metaPath := dir , '/sample.meta'.
+	rawPath := dir , '/sample.profraw'.
+	profPath := dir , '/sample.profdata'.
+	genExe := dir , '/sample-pgo-gen'.
+	useExe := dir , '/sample-pgo-use'.
+	expected := self sampleOutput.
+	genComp := (LowtalkCompiler new profileGenerateMeta: metaPath defaultRaw: rawPath).
+	genComp compileModules: {LowtalkSample} toExecutable: genExe extraLibs: ''.
+	genRun := OSProcess run: (OSProcess commandFor: {genExe. 'one'}) in: dir.
+	self assert: genRun exitCode = 0 description: [genRun errorOutput].
+	self assert: (genRun output copyFrom: 1 to: expected size) equals: expected.
+	prof := LTCProfileData mergeRawFiles: {rawPath} metaFile: metaPath toProfile: profPath.
+	self assert: (prof entryCountFor: 'main') > 0.
+	useComp := (LowtalkCompiler new profileUse: profPath).
+	useComp compileModules: {LowtalkSample} toExecutable: useExe extraLibs: ''.
+	useRun := OSProcess run: (OSProcess commandFor: {useExe. 'one'}) in: dir.
+	self assert: useRun exitCode = 0 description: [useRun errorOutput].
+	self assert: (useRun output copyFrom: 1 to: expected size) equals: expected.
+	self assert: ((useRun output allButFirst: expected size) beginsWith: 'argc=2 ')
+!
 testMachOHeaderAndObjectFile
 	| dir objPath size bytes magic cpuType fileType |
 	dir := self scratchDirectory.

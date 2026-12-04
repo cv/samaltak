@@ -1,5 +1,5 @@
 Object subclass: #LTCVReg
-	instanceVariableNames: 'id regClass is64 physReg fixedReg spillSlot rematInfo hint'
+	instanceVariableNames: 'id regClass is64 physReg fixedReg spillSlot rematInfo hint callerSavedAcrossCall'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -13,7 +13,7 @@ Object subclass: #LTCMInst
 LTCMInst comment: 'I represent a single ARM64 Machine IR instruction (or pseudo-instruction such as #parCopy, #ldrStack, #strStack, #leaStack, #ldrArgStack).'!
 
 Object subclass: #LTCMBlock
-	instanceVariableNames: 'id name irBlock instructions predecessors successors loopDepth isCold codeOffset'
+	instanceVariableNames: 'id name irBlock instructions predecessors successors loopDepth isCold execCount codeOffset'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -45,14 +45,16 @@ physical: physNum regClass: classSym is64: aBool
 setId: anInteger regClass: classSym is64: aBool
 	id := anInteger.
 	regClass := classSym.
-	is64 := aBool
+	is64 := aBool.
+	callerSavedAcrossCall := false
 !
 setPhysical: physNum regClass: classSym is64: aBool
 	id := 0 - physNum.
 	regClass := classSym.
 	is64 := aBool.
 	physReg := physNum.
-	fixedReg := physNum
+	fixedReg := physNum.
+	callerSavedAcrossCall := false
 ! !
 
 !LTCVReg methodsFor: 'accessing'!
@@ -106,6 +108,12 @@ hint
 !
 hint: aVRegOrInt
 	hint := aVRegOrInt
+!
+callerSavedAcrossCall
+	^callerSavedAcrossCall
+!
+callerSavedAcrossCall: aBoolean
+	callerSavedAcrossCall := aBoolean
 !
 printOn: aStream
 	self isPhysical
@@ -201,6 +209,7 @@ setId: anInteger name: aString irBlock: anLTCBlock
 	successors := OrderedCollection new.
 	loopDepth := anLTCBlock notNil ifTrue: [anLTCBlock loopDepth] ifFalse: [0].
 	isCold := anLTCBlock notNil ifTrue: [anLTCBlock isCold] ifFalse: [false].
+	execCount := anLTCBlock notNil ifTrue: [anLTCBlock execCount] ifFalse: [nil].
 	codeOffset := 0
 ! !
 
@@ -237,6 +246,12 @@ isCold
 !
 isCold: aBoolean
 	isCold := aBoolean
+!
+execCount
+	^execCount
+!
+execCount: anInteger
+	execCount := anInteger
 !
 codeOffset
 	^codeOffset
@@ -645,6 +660,7 @@ lowerInst: inst fallthrough: nextIRBlock
 	op == #cycleCounter ifTrue: [self emit: #mrsCntvct defs: {self vregFor: inst} uses: #() imm: nil aux: nil. ^self].
 	op == #memsetZero ifTrue: [^self lowerMemsetZero: inst].
 	op == #memcpy ifTrue: [^self lowerMemcpy: inst].
+	op == #fillWords ifTrue: [^self lowerFillWords: inst].
 	(#(#add #sub #mul #sdiv #udiv #srem #urem #and #or #xor #shl #lshr #ashr) includes: op) ifTrue: [^self lowerIntBinary: inst].
 	(#(#neg #not) includes: op) ifTrue: [^self lowerIntUnary: inst].
 	(#(#fadd #fsub #fmul #fdiv) includes: op) ifTrue: [^self lowerFloatBinary: inst].
@@ -791,7 +807,7 @@ lowerLoad: inst
 		self emit: #ldrStack defs: {dst} uses: #() imm: off aux: {base aux. t}.
 		^self].
 	"2. Register-indexed addressing: load(add(p, idx), 0) or load(add(p, shl(idx, log2(sz))), 0)"
-	(off = 0 and: [base op == #add]) ifTrue: [
+	(off = 0 and: [base op == #add and: [(self useCountOf: base) = 1]]) ifTrue: [
 		(self tryLowerIndexedLoad: base dst: dst type: t size: sz) ifTrue: [^self]].
 	"3. General [base, #off]"
 	self emitMemLoad: dst base: (self ensureValue: base) offset: off type: t size: sz
@@ -820,16 +836,38 @@ tryLowerIndexedLoad: addInst dst: dst type: t size: sz
 			^true].
 		self emit: #ldrIdx defs: {dst} uses: {self ensureValue: baseNode. self ensureValue: idx} imm: shift aux: {t. #lsl}.
 		^true].
-	"Unscaled register offset"
+	"Unscaled register offset (or provably non-overflowing 32-bit scaled shift under sext/zext)"
 	rhs isConstantInt ifFalse: [
 		(rhs op == #sext and: [(LTCType byteSize: rhs operands first resolve type) = 4]) ifTrue: [
-			self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: rhs operands first} imm: 0 aux: {t. #sxtw}.
+			| inner |
+			inner := rhs operands first resolve.
+			(shift > 0 and: [inner op == #shl and: [(inner operands at: 2) resolve isConstantInt and: [(inner operands at: 2) resolve constantValue = shift and: [self isSafeShl32Index: (inner operands at: 1) resolve shift: shift]]]]) ifTrue: [
+				self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: (inner operands at: 1)} imm: shift aux: {t. #sxtw}.
+				^true].
+			self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: inner} imm: 0 aux: {t. #sxtw}.
 			^true].
 		(rhs op == #zext and: [(LTCType byteSize: rhs operands first resolve type) = 4]) ifTrue: [
-			self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: rhs operands first} imm: 0 aux: {t. #uxtw}.
+			| inner |
+			inner := rhs operands first resolve.
+			(shift > 0 and: [inner op == #shl and: [(inner operands at: 2) resolve isConstantInt and: [(inner operands at: 2) resolve constantValue = shift and: [self isSafeShl32Index: (inner operands at: 1) resolve shift: shift]]]]) ifTrue: [
+				self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: (inner operands at: 1)} imm: shift aux: {t. #uxtw}.
+				^true].
+			self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: inner} imm: 0 aux: {t. #uxtw}.
 			^true].
 		self emit: #ldrIdx defs: {dst} uses: {self ensureValue: lhs. self ensureValue: rhs} imm: 0 aux: {t. #lsl}.
 		^true].
+	^false
+!
+isSafeShl32Index: idx shift: shift
+	"Return true iff shifting 32-bit idx left by shift (1..3) is mathematically guaranteed not to overflow 32-bit signed/unsigned range."
+	idx op == #zext ifTrue: [
+		^#(#u8 #u16 #bool) includes: idx operands first resolve type].
+	idx op == #sext ifTrue: [
+		^#(#i8 #i16) includes: idx operands first resolve type].
+	idx op == #and ifTrue: [
+		| m |
+		m := (idx operands at: 2) resolve.
+		^(m isConstantInt and: [m constantValue >= 0 and: [m constantValue <= (16r7FFFFFFF bitShift: shift negated)]])].
 	^false
 !
 emitMemLoad: dst base: baseVR offset: off type: t size: sz
@@ -860,7 +898,7 @@ lowerStore: inst
 	base op == #allocaAddr ifTrue: [
 		self emit: #strStack defs: #() uses: {self ensureStoreValue: val} imm: off aux: {base aux. t}.
 		^self].
-	(off = 0 and: [base op == #add]) ifTrue: [
+	(off = 0 and: [base op == #add and: [(self useCountOf: base) = 1]]) ifTrue: [
 		(self tryLowerIndexedStore: base val: val type: t size: sz) ifTrue: [^self]].
 	self emitMemStore: (self ensureStoreValue: val) base: (self ensureValue: base) offset: off type: t size: sz
 !
@@ -890,10 +928,20 @@ tryLowerIndexedStore: addInst val: val type: t size: sz
 	rhs isConstantInt ifFalse: [
 		valVR := self ensureStoreValue: val.
 		(rhs op == #sext and: [(LTCType byteSize: rhs operands first resolve type) = 4]) ifTrue: [
-			self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: rhs operands first} imm: 0 aux: {t. #sxtw}.
+			| inner |
+			inner := rhs operands first resolve.
+			(shift > 0 and: [inner op == #shl and: [(inner operands at: 2) resolve isConstantInt and: [(inner operands at: 2) resolve constantValue = shift and: [self isSafeShl32Index: (inner operands at: 1) resolve shift: shift]]]]) ifTrue: [
+				self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: (inner operands at: 1)} imm: shift aux: {t. #sxtw}.
+				^true].
+			self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: inner} imm: 0 aux: {t. #sxtw}.
 			^true].
 		(rhs op == #zext and: [(LTCType byteSize: rhs operands first resolve type) = 4]) ifTrue: [
-			self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: rhs operands first} imm: 0 aux: {t. #uxtw}.
+			| inner |
+			inner := rhs operands first resolve.
+			(shift > 0 and: [inner op == #shl and: [(inner operands at: 2) resolve isConstantInt and: [(inner operands at: 2) resolve constantValue = shift and: [self isSafeShl32Index: (inner operands at: 1) resolve shift: shift]]]]) ifTrue: [
+				self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: (inner operands at: 1)} imm: shift aux: {t. #uxtw}.
+				^true].
+			self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: inner} imm: 0 aux: {t. #uxtw}.
 			^true].
 		self emit: #strIdx defs: #() uses: {valVR. self ensureValue: lhs. self ensureValue: rhs} imm: 0 aux: {t. #lsl}.
 		^true].
@@ -956,6 +1004,15 @@ lowerMemsetZero: inst
 		off := off + 2].
 	off + 1 <= sz ifTrue: [
 		self emit: #strImm defs: #() uses: {xzr. dstVR} imm: off aux: #u8]
+!
+lowerFillWords: inst
+	"Emit vectorized 64-bit word-fill (NEON stp q31, q31 for 8+ words, post-index str for tail).
+	 Uses order {ptrVR. cntVR. valVR} guarantees spill-scratch assignment is conflict-free."
+	| ptrVR cntVR valVR |
+	ptrVR := self ensureValue: (inst operands at: 1).
+	cntVR := self ensureValue: (inst operands at: 2).
+	valVR := self ensureValue: (inst operands at: 3).
+	self emit: #fillWords defs: #() uses: {ptrVR. cntVR. valVR} imm: nil aux: nil
 !
 lowerMemcpy: inst
 	| dstVR srcVR sz off |
@@ -1104,6 +1161,27 @@ lowerIntBinary: inst
 		self emit: #csel defs: {biased} uses: {biased. aVR} imm: #lt aux: wSym.
 		self emit: #asrImm defs: {dst} uses: {biased} imm: k aux: wSym.
 		^self].
+	"Bitwise rotate idiom: or(lshr(x, k), shl(x, W-k)) or or(shl(x, W-k), lshr(x, k)) -> ROR (EXTR)."
+	(op == #or and: [(LTCType byteSize: inst type) >= 4]) ifTrue: [
+		| bits lsh rsh |
+		bits := is64 ifTrue: [64] ifFalse: [32].
+		lsh := nil.
+		rsh := nil.
+		(a op == #lshr and: [b op == #shl]) ifTrue: [rsh := a. lsh := b].
+		(a op == #shl and: [b op == #lshr]) ifTrue: [lsh := a. rsh := b].
+		(rsh notNil and: [lsh notNil]) ifTrue: [
+			| rx lx rAmt lAmt |
+			rx := (rsh operands at: 1) resolve.
+			lx := (lsh operands at: 1) resolve.
+			rAmt := (rsh operands at: 2) resolve.
+			lAmt := (lsh operands at: 2) resolve.
+			(rx == lx and: [rAmt isConstantInt and: [lAmt isConstantInt]]) ifTrue: [
+				| rk lk |
+				rk := rAmt constantValue bitAnd: bits - 1.
+				lk := lAmt constantValue bitAnd: bits - 1.
+				(rk > 0 and: [rk + lk = bits]) ifTrue: [
+					self emit: #rorImm defs: {dst} uses: {self ensureValue: rx} imm: rk aux: wSym.
+					^self]]]].
 	"General register-register binary ops."
 	aVR := self ensureValue: a.
 	bVR := self ensureValue: b.
@@ -1221,6 +1299,13 @@ lowerCast: inst
 			^self].
 		dBytes = 1 ifTrue: [self emit: #uxtb defs: {dst} uses: {src} imm: nil aux: #w. ^self].
 		dBytes = 2 ifTrue: [self emit: #uxth defs: {dst} uses: {src} imm: nil aux: #w. ^self].
+		"If srcIR already has upper 32 bits guaranteed zero (e.g. and(x, <=0xFFFFFFFF) or lshr(x, >=32)), emit a coalescable 64-bit mov."
+		((srcIR op == #and and: [(srcIR operands at: 2) resolve isConstantInt and: [
+			(srcIR operands at: 2) resolve constantValue >= 0 and: [(srcIR operands at: 2) resolve constantValue <= 16rFFFFFFFF]]]) or: [
+			srcIR op == #lshr and: [(srcIR operands at: 2) resolve isConstantInt and: [(srcIR operands at: 2) resolve constantValue >= 32]]]) ifTrue: [
+			dst hint: src.
+			self emit: #mov defs: {dst} uses: {src} imm: nil aux: #x.
+			^self].
 		self emit: #mov defs: {dst} uses: {src} imm: nil aux: #w.
 		^self].
 	op == #bitcast ifTrue: [
@@ -1394,21 +1479,47 @@ lowerBswap16: inst
 	self emit: #uxth defs: {dst} uses: {dst} imm: nil aux: #w
 !
 lowerOverflowOp: inst
-	| op a b dst ovf hi |
+	| op aIR bIR a b dst ovf hi |
 	op := inst op.
-	a := self ensureValue: (inst operands at: 1).
-	b := self ensureValue: (inst operands at: 2).
+	aIR := (inst operands at: 1) resolve.
+	bIR := (inst operands at: 2) resolve.
+	a := self ensureValue: aIR.
 	dst := self vregFor: inst.
 	ovf := mFn newVReg: #gpr is64: false.
 	inst aux: ovf.
 	op == #addOverflow ifTrue: [
+		bIR isConstantInt ifTrue: [
+			| c |
+			c := bIR constantValue.
+			(c >= 0 and: [c <= 4095]) ifTrue: [
+				self emit: #addsImm defs: {dst} uses: {a} imm: c aux: #(#x 0).
+				self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
+				^self].
+			(c < 0 and: [c >= -4095]) ifTrue: [
+				self emit: #subsImm defs: {dst} uses: {a} imm: c negated aux: #(#x 0).
+				self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
+				^self]].
+		b := self ensureValue: bIR.
 		self emit: #adds defs: {dst} uses: {a. b} imm: nil aux: #x.
 		self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
 		^self].
 	op == #subOverflow ifTrue: [
+		bIR isConstantInt ifTrue: [
+			| c |
+			c := bIR constantValue.
+			(c >= 0 and: [c <= 4095]) ifTrue: [
+				self emit: #subsImm defs: {dst} uses: {a} imm: c aux: #(#x 0).
+				self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
+				^self].
+			(c < 0 and: [c >= -4095]) ifTrue: [
+				self emit: #addsImm defs: {dst} uses: {a} imm: c negated aux: #(#x 0).
+				self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
+				^self]].
+		b := self ensureValue: bIR.
 		self emit: #subs defs: {dst} uses: {a. b} imm: nil aux: #x.
 		self emit: #cset defs: {ovf} uses: #() imm: #vs aux: #w.
 		^self].
+	b := self ensureValue: bIR.
 	"mulOverflow: MUL res, a, b; SMULH hi, a, b; CMP hi, res, ASR #63; CSET ovf, NE"
 	hi := mFn newVReg: #gpr is64: true.
 	self emit: #mul defs: {dst} uses: {a. b} imm: nil aux: #x.
@@ -1454,7 +1565,8 @@ lowerExtractSecond: inst
 	primary := inst operands first resolve.
 	secVR := primary aux.
 	dst := self vregFor: inst.
-	self emit: #mov defs: {dst} uses: {secVR} imm: nil aux: ((LTCType is64Bit: inst type) ifTrue: [#x] ifFalse: [#w])
+	dst hint: secVR.
+	self emit: #mov defs: {dst} uses: {secVR} imm: nil aux: #x
 ! !
 
 !LTCArm64Lower methodsFor: 'lowering calls'!
@@ -1618,6 +1730,26 @@ lowerCbr: inst fallthrough: nextIRBlock
 			self emit: (cmpCond == #eq ifTrue: [#cbz] ifFalse: [#cbnz]) defs: #() uses: {self ensureValue: a} imm: wSym aux: branchTarget.
 			(invertBranch not and: [fIR ~~ nextIRBlock]) ifTrue: [self emit: #b defs: #() uses: #() imm: nil aux: fMB].
 			^self].
+		"1c2. Unsigned power-of-2 range test against large constant: x ugt/ule (2^k - 1) or x uge/ult 2^k -> TST + B.NE/B.EQ"
+		((#(#ugt #ule #uge #ult) includes: cmpCond) and: [b isConstantInt and: [(LTCType byteSize: a type) >= 4]]) ifTrue: [
+			| is64 bits fullMask c hiMask |
+			is64 := LTCType is64Bit: a type.
+			bits := is64 ifTrue: [64] ifFalse: [32].
+			fullMask := (1 bitShift: bits) - 1.
+			c := b constantValue bitAnd: fullMask.
+			hiMask := nil.
+			((cmpCond == #ugt or: [cmpCond == #ule]) and: [c > 4095 and: [c < fullMask and: [((c + 1) bitAnd: c) = 0]]]) ifTrue: [
+				hiMask := fullMask - c].
+			((cmpCond == #uge or: [cmpCond == #ult]) and: [c > 4095 and: [c < fullMask and: [(c bitAnd: c - 1) = 0]]]) ifTrue: [
+				hiMask := fullMask - (c - 1)].
+			hiMask notNil ifTrue: [
+				(self class encodeLogicalImm: hiMask is64: is64) ifNotNil: [:enc |
+					| cc |
+					cc := (cmpCond == #ugt or: [cmpCond == #uge]) ifTrue: [#ne] ifFalse: [#eq].
+					self emit: #tstImm defs: #() uses: {self ensureValue: a} imm: enc aux: (is64 ifTrue: [#x] ifFalse: [#w]).
+					self emit: #bcond defs: #() uses: #() imm: cc aux: branchTarget.
+					(invertBranch not and: [fIR ~~ nextIRBlock]) ifTrue: [self emit: #b defs: #() uses: #() imm: nil aux: fMB].
+					^self]]].
 		"1d. General CMP + B.cond"
 		self emitIntCompare: a and: b.
 		self emit: #bcond defs: #() uses: #() imm: (self arm64IntCond: cmpCond) aux: branchTarget.
@@ -1722,8 +1854,8 @@ lowerComputedGoto: inst
 	idxIR := inst operands first resolve.
 	idxVR := self ensureValue: idxIR.
 	jt := inst aux.
-	irFn isInterpreter
-		ifTrue: [tblVR := self gpr: 24]
+	jt pinnedReg notNil
+		ifTrue: [tblVR := self gpr: jt pinnedReg]
 		ifFalse: [
 			tblVR := mFn newVReg: #gpr is64: true.
 			self emitSymbolAddr: 'L_.jt.' , irFn name , '.' , jt id printString isExtern: false into: tblVR].
@@ -1754,9 +1886,10 @@ lowerRet: inst
 !LTCArm64Lower methodsFor: 'phi destruction'!
 lowerPhis
 	"Convert all SSA phis into #parCopy instructions on predecessor edges, splitting critical edges when needed."
-	| edgeMap |
+	| edgeMap dstBestWeight deferredEdges |
 	"Group phi copies by (predMB -> succMB) edge."
 	edgeMap := IdentityDictionary new.
+	dstBestWeight := IdentityDictionary new.
 	irFn blocks do: [:irB |
 		irB phis notEmpty ifTrue: [
 			| succMB |
@@ -1774,14 +1907,16 @@ lowerPhis
 						ifAbsentPut: [OrderedCollection new].
 					((edgeMap at: predMB) at: succMB) add: {dstVR. srcIR}]]]].
 	edgeMap isEmpty ifTrue: [^self].
+	deferredEdges := OrderedCollection new.
 	mFn rebuildCFGEdges.
 	edgeMap keysAndValuesDo: [:predMB :succDict |
 		succDict keysAndValuesDo: [:succMB :pairs |
-			| targetMB defs uses savedTerm |
+			| targetMB defs uses savedTerm edgeW |
 			targetMB := predMB successors size > 1
-				ifTrue: [self splitEdgeFrom: predMB to: succMB]
+				ifTrue: [self splitEdgeFrom: predMB to: succMB deferred: deferredEdges]
 				ifFalse: [predMB].
 			curMBlock := targetMB.
+			edgeW := targetMB execCount ifNil: [predMB execCount ifNil: [1]].
 			"Materialize any constant phi inputs right before the terminator of targetMB."
 			defs := OrderedCollection new: pairs size.
 			uses := OrderedCollection new: pairs size.
@@ -1793,16 +1928,72 @@ lowerPhis
 				srcIR := pair at: 2.
 				srcVR := self ensureValue: srcIR.
 				srcVR hint isNil ifTrue: [srcVR hint: dstVR].
+				(srcIR isConstantInt not and: [srcVR ~~ dstVR and: [edgeW > (dstBestWeight at: dstVR ifAbsent: [-1])]]) ifTrue: [
+					dstBestWeight at: dstVR put: edgeW.
+					dstVR hint: srcVR].
 				defs add: dstVR.
 				uses add: srcVR].
 			self emit: #parCopy defs: defs asArray uses: uses asArray imm: nil aux: nil.
-			savedTerm do: [:ti | targetMB addInst: ti]]]
+			savedTerm do: [:ti | targetMB addInst: ti]]].
+	deferredEdges notEmpty ifTrue: [
+		self placeSplitEdgeBlocks: deferredEdges]
 !
-splitEdgeFrom: predMB to: succMB
+blockEndsUnconditionally: mb
+	| last |
+	mb instructions isEmpty ifTrue: [^false].
+	last := mb instructions last op.
+	^last == #b or: [last == #br or: [last == #ret or: [last == #brk]]]
+!
+placeSplitEdgeBlocks: deferredEdges
+	"Relocate hot critical-edge split blocks from the cold function tail next to their target block (zero extra branch when the predecessor before succMB ends unconditionally)."
+	| blks |
+	blks := mFn blocks.
+	deferredEdges sort: [:a :b |
+		| ca cb |
+		ca := (a at: 1) execCount ifNil: [(a at: 1) isCold ifTrue: [0] ifFalse: [1]].
+		cb := (b at: 1) execCount ifNil: [(b at: 1) isCold ifTrue: [0] ifFalse: [1]].
+		ca > cb].
+	deferredEdges do: [:entry |
+		| edgeMB succMB weight |
+		edgeMB := entry at: 1.
+		succMB := entry at: 2.
+		weight := edgeMB execCount ifNil: [edgeMB isCold ifTrue: [0] ifFalse: [1]].
+		weight > 0 ifTrue: [
+			| succIdx insertIdx |
+			blks remove: edgeMB ifAbsent: [].
+			succIdx := 0.
+			1 to: blks size do: [:bi |
+				(blks at: bi) == succMB ifTrue: [succIdx := bi]].
+			insertIdx := 0.
+			(succIdx > 1 and: [self blockEndsUnconditionally: (blks at: succIdx - 1)])
+				ifTrue: [insertIdx := succIdx]
+				ifFalse: [
+					succIdx > 0 ifTrue: [
+						| d |
+						d := 1.
+						[d <= 16 and: [insertIdx = 0]] whileTrue: [
+							| fwd bwd |
+							fwd := succIdx + d.
+							(fwd <= blks size and: [self blockEndsUnconditionally: (blks at: fwd - 1)])
+								ifTrue: [insertIdx := fwd]
+								ifFalse: [
+									bwd := succIdx - d.
+									(bwd > 1 and: [self blockEndsUnconditionally: (blks at: bwd - 1)])
+										ifTrue: [insertIdx := bwd]].
+							d := d + 1]]].
+			insertIdx > 0
+				ifTrue: [blks add: edgeMB beforeIndex: insertIdx]
+				ifFalse: [blks add: edgeMB]]]
+!
+splitEdgeFrom: predMB to: succMB deferred: deferredEdges
 	"Create a new edge block between predMB and succMB, rewriting predMB's branch/fallthrough to target it."
 	| edgeMB redirected |
 	edgeMB := mFn newBlock: 'edge_' , predMB id printString , '_' , succMB id printString irBlock: nil.
 	edgeMB loopDepth: (predMB loopDepth min: succMB loopDepth).
+	edgeMB isCold: (predMB isCold or: [succMB isCold]).
+	(predMB execCount notNil and: [succMB execCount notNil])
+		ifTrue: [edgeMB execCount: (predMB execCount min: succMB execCount)]
+		ifFalse: [edgeMB execCount: (predMB execCount ifNil: [succMB execCount])].
 	edgeMB addInst: (LTCMInst op: #b defs: #() uses: #() imm: nil aux: succMB).
 	"Redirect explicit branch targets and jump table entries in predMB pointing to succMB."
 	redirected := false.
@@ -1817,9 +2008,21 @@ splitEdgeFrom: predMB to: succMB
 				(tbs at: ti) == succMB ifTrue: [
 					tbs at: ti put: edgeMB.
 					redirected := true]]]].
-	"If predMB fell through to succMB (no explicit branch to succMB), append an explicit B edgeMB."
-	redirected ifFalse: [
-		predMB addInst: (LTCMInst op: #b defs: #() uses: #() imm: nil aux: edgeMB)].
+	"If predMB fell through to succMB, insert edgeMB inline immediately between predMB and succMB for zero-branch fallthrough."
+	redirected
+		ifTrue: [deferredEdges add: {edgeMB. succMB}]
+		ifFalse: [
+			| blks pIdx |
+			blks := mFn blocks.
+			pIdx := 0.
+			1 to: blks size do: [:bi |
+				(blks at: bi) == predMB ifTrue: [pIdx := bi]].
+			(pIdx > 0 and: [pIdx < blks size and: [(blks at: pIdx + 1) == succMB]])
+				ifTrue: [
+					blks removeLast.
+					blks add: edgeMB beforeIndex: pIdx + 1]
+				ifFalse: [
+					predMB addInst: (LTCMInst op: #b defs: #() uses: #() imm: nil aux: edgeMB)]].
 	^edgeMB
 !
 detachTerminatorFrom: mb
@@ -1839,7 +2042,7 @@ eliminateDeadMachineInsts
 		#mov #movz #movn #movk #adrp #addLo #adrpGot #ldrGotLo #leaStack
 		#addImm #subImm #add #sub #addShift #subShift #mul
 		#and #orr #orn #eor #andImm #orrImm #eorImm
-		#lslImm #lsrImm #asrImm #lslv #lsrv #asrv #madd #msub
+		#lslImm #lsrImm #asrImm #rorImm #lslv #lsrv #asrv #madd #msub
 		#uxtb #uxth #sxtb #sxth #sxtw #rbit #clz #rev16 #cset #csel
 		#fmov #fmovFromGpr #fmovToGpr #fadd #fsub #fmul #fdiv
 		#fabs #fneg #fsqrt #ftrunc #fcvt #scvtf #ucvtf #fcvtzs #fcvtzu).

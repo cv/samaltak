@@ -1,9 +1,9 @@
 Object subclass: #LowtalkCompiler
-	instanceVariableNames: 'abi includeTestExports optimize timing'
+	instanceVariableNames: 'abi includeTestExports optimize timing profileMetaPath profileDefaultRawPath profileData'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
-LowtalkCompiler comment: 'I compile Lowtalk VMModules directly from Smalltalk to native ARM64 Mach-O object files (.o) and link standalone executables via ld, without generating C or invoking a C compiler.'!
+LowtalkCompiler comment: 'I compile Lowtalk VMModules directly from Smalltalk to native ARM64 Mach-O object files (.o) and link standalone executables via ld, with native profile-guided optimization (PGO), without generating C or invoking a C compiler.'!
 
 !LowtalkCompiler class methodsFor: 'compiling'!
 compileModules: moduleClasses toObjectFile: objPath
@@ -15,8 +15,20 @@ compileModules: moduleClasses toExecutable: exePath extraLibs: libs
 buildHeadlessVMTo: exePath
 	^self new buildHeadlessVMTo: exePath
 !
+buildHeadlessVMTo: exePath profile: profilePath
+	^(self new profileUse: profilePath) buildHeadlessVMTo: exePath
+!
+buildHeadlessVMForProfileGenTo: exePath metaFile: metaPath defaultRaw: rawPath
+	^(self new profileGenerateMeta: metaPath defaultRaw: rawPath) buildHeadlessVMTo: exePath
+!
 buildPlatformVMTo: exePath
 	^self new buildPlatformVMTo: exePath
+!
+buildPlatformVMTo: exePath profile: profilePath
+	^(self new profileUse: profilePath) buildPlatformVMTo: exePath
+!
+buildPlatformVMForProfileGenTo: exePath metaFile: metaPath defaultRaw: rawPath
+	^(self new profileGenerateMeta: metaPath defaultRaw: rawPath) buildPlatformVMTo: exePath
 !
 headlessModules
 	^VMTranslator vmModules reject: [:m |
@@ -47,13 +59,35 @@ includeTestExports: aBoolean
 optimize: aBoolean
 	optimize := aBoolean
 !
+profileGenerateMeta: metaPath defaultRaw: rawPath
+	profileMetaPath := metaPath.
+	profileDefaultRawPath := rawPath.
+	profileData := nil
+!
+profileData: anLTCProfileData
+	profileData := anLTCProfileData.
+	profileMetaPath := nil.
+	profileDefaultRawPath := nil
+!
+profileUse: profilePath
+	self profileData: (LTCProfileData readFromFile: profilePath)
+!
 timing
 	^timing
 ! !
 
 !LowtalkCompiler methodsFor: 'compiling'!
+hotnessOfFunction: fn
+	| best |
+	best := profileData notNil ifTrue: [profileData entryCountFor: fn name] ifFalse: [0].
+	fn blocks do: [:b |
+		| c |
+		c := b execCount.
+		(c notNil and: [c > best]) ifTrue: [best := c]].
+	^best
+!
 compileModules: moduleClasses toObjectFile: objPath
-	| t0 t1 t2 t3 t4 t5 t6 tr cFns mod encodedFuncs extraFuncs size |
+	| t0 t1 t2 t3 t4 t5 t6 tr cFns mod orderedFns encodedFuncs extraFuncs size |
 	t0 := Time millisecondClockValue.
 	tr := (VMTranslator modules: moduleClasses header: 'samaltak') setArch: #arm64; yourself.
 	cFns := tr translateToCFunctions.
@@ -64,14 +98,25 @@ compileModules: moduleClasses toObjectFile: objPath
 	(mod externSymbols includes: 'samaltak_run') ifTrue: [
 		LTCDarwinPlatformEmitter emitIntoModule: mod].
 	t2 := Time millisecondClockValue.
-	optimize ifTrue: [LTCOptimizer optimize: mod].
+	profileMetaPath notNil
+		ifTrue: [
+			LTCOptimizer optimize: mod profileMeta: profileMetaPath defaultRaw: profileDefaultRawPath]
+		ifFalse: [
+			profileData notNil ifTrue: [mod profileData: profileData].
+			optimize ifTrue: [LTCOptimizer optimize: mod]].
 	t3 := Time millisecondClockValue.
 	mod functions do: [:fn | LTCArm64Lower lowerFunction: fn module: mod].
 	t4 := Time millisecondClockValue.
 	mod functions do: [:fn | LTCRegAlloc allocate: fn machineBlocks].
 	t5 := Time millisecondClockValue.
-	encodedFuncs := OrderedCollection new: mod functions size + 8.
-	mod functions do: [:fn |
+	orderedFns := mod functions asOrderedCollection.
+	profileData notNil ifTrue: [
+		| hotMap |
+		hotMap := IdentityDictionary new: orderedFns size * 2.
+		orderedFns do: [:fn | hotMap at: fn put: (self hotnessOfFunction: fn)].
+		orderedFns sort: [:a :b | (hotMap at: a) > (hotMap at: b)]].
+	encodedFuncs := OrderedCollection new: orderedFns size + 8.
+	orderedFns do: [:fn |
 		encodedFuncs add: (LTCArm64Encoder encodeFunction: fn machineBlocks abi: abi)].
 	"Emit built-in helpers required by Lowtalk intrinsics / weak runtime checks / Darwin platform."
 	extraFuncs := self buildHelperFunctionsFor: mod.

@@ -1,16 +1,16 @@
 Object subclass: #LTCInterval
-	instanceVariableNames: 'vreg startPos endPos crossesCall spillCost ranges'
+	instanceVariableNames: 'vreg startPos endPos crossesCall spillCost callCrossCost callCrossCount ranges'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
 LTCInterval comment: 'I represent a live interval [startPos, endPos] (with optional disjoint live-range segments for lifetime holes) for a virtual register in linear scan register allocation.'!
 
 Object subclass: #LTCRegAlloc
-	instanceVariableNames: 'mFn irFn numVRegs blockStarts blockEnds intervals fixedBusy hasCalls spillCount allocatableCallerGPR allocatableCalleeGPR allocatableCallerFPR allocatableCalleeFPR'
+	instanceVariableNames: 'mFn irFn numVRegs blockStarts blockEnds intervals fixedBusy hasCalls hasProfile entryWeight spillCount callLiveMap coldCallerGPR allocatableCallerGPR allocatableCalleeGPR allocatableCallerFPR allocatableCalleeFPR'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
-LTCRegAlloc comment: 'I perform bitset liveness analysis, linear-scan register allocation with lifetime holes, copy-coalescing hints and rematerialization, parallel copy lowering, stack frame layout, spill rewriting, and ARM64 prologue/epilogue insertion.'!
+LTCRegAlloc comment: 'I perform bitset liveness analysis, profile-guided linear-scan register allocation with lifetime holes, cold-call caller-saved allocation, copy-coalescing hints and rematerialization, parallel copy lowering, stack frame layout, spill rewriting, and ARM64 prologue/epilogue insertion.'!
 
 !LTCInterval class methodsFor: 'instance creation'!
 vreg: aVReg start: s end: e
@@ -24,6 +24,8 @@ setVReg: aVReg start: s end: e
 	endPos := e.
 	crossesCall := false.
 	spillCost := 0.
+	callCrossCost := 0.
+	callCrossCount := 0.
 	ranges := nil
 ! !
 
@@ -58,12 +60,30 @@ spillCost: aNumber
 addCost: aNumber
 	spillCost := spillCost + aNumber
 !
+callCrossCost
+	^callCrossCost
+!
+callCrossCount
+	^callCrossCount
+!
+addCallCrossCost: aNumber
+	callCrossCost := callCrossCost + aNumber.
+	callCrossCount := callCrossCount + 1
+!
 extendTo: pos
 	pos < startPos ifTrue: [startPos := pos].
 	pos > endPos ifTrue: [endPos := pos]
 !
 ranges
 	^ranges
+!
+totalLength
+	| len |
+	ranges isNil ifTrue: [^(endPos - startPos) max: 1].
+	len := 0.
+	1 to: ranges size by: 2 do: [:i |
+		len := len + (((ranges at: i + 1) - (ranges at: i)) max: 1)].
+	^len max: 1
 !
 addRangeFrom: s to: e
 	"Record an exact live range [s, e] for a global vreg."
@@ -183,15 +203,17 @@ allocateFunction: anLTCMFunction
 	irFn := mFn irFunction.
 	mFn blocks isEmpty ifTrue: [^mFn].
 	numVRegs := mFn vregs size.
-	"Register pools: x15, x16, x17 are scratch; x18 is Darwin reserved; x19..x24 pinned in interpreter (x25..x28 allocatable)."
-	allocatableCallerGPR := #(8 9 10 11 12 13 14 0 1 2 3 4 5 6 7).
-	allocatableCalleeGPR := irFn isInterpreter
-		ifTrue: [#(25 26 27 28)]
-		ifFalse: #(19 20 21 22 23 24 25 26 27 28).
+	"Register pools: x15, x16, x17 are scratch; x18 is Darwin reserved; exclude any function-pinned callee-saved regs."
+	coldCallerGPR := #(14 13 12 11 10 9 8).
+	allocatableCallerGPR := #(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14).
+	allocatableCalleeGPR := irFn pinnedRegs isEmpty
+		ifTrue: [#(19 20 21 22 23 24 25 26 27 28)]
+		ifFalse: [(#(19 20 21 22 23 24 25 26 27 28) reject: [:r | irFn pinnedRegs includes: r]) asArray].
 	allocatableCallerFPR := #(48 49 50 51 52 53 54 55 56 57 58 59 60 61 32 33 34 35 36 37 38 39).
 	allocatableCalleeFPR := #(40 41 42 43 44 45 46 47).
 	hasCalls := false.
 	spillCount := 0.
+	callLiveMap := IdentityDictionary new.
 	self computeLivenessAndIntervals.
 	self runLinearScan.
 	self layoutStackFrame.
@@ -201,16 +223,46 @@ allocateFunction: anLTCMFunction
 ! !
 
 !LTCRegAlloc methodsFor: 'liveness and intervals'!
+computeBlockWeights: blocks
+	| nBlocks weights maxCnt scale |
+	nBlocks := blocks size.
+	weights := Array new: nBlocks.
+	maxCnt := 0.
+	1 to: nBlocks do: [:bi |
+		| c |
+		c := (blocks at: bi) execCount.
+		(c notNil and: [c > maxCnt]) ifTrue: [maxCnt := c]].
+	hasProfile := maxCnt > 0.
+	maxCnt > 0
+		ifTrue: [
+			scale := (maxCnt // 100000) max: 1.
+			1 to: nBlocks do: [:bi |
+				| c |
+				c := (blocks at: bi) execCount ifNil: [0].
+				weights at: bi put: (c // scale) + 1]]
+		ifFalse: [
+			1 to: nBlocks do: [:bi |
+				| blk |
+				blk := blocks at: bi.
+				weights at: bi put: (blk isCold
+					ifTrue: [1]
+					ifFalse: [#(1 10 100 1000 10000) at: ((blk loopDepth min: 4) + 1)])]].
+	entryWeight := nBlocks > 0 ifTrue: [weights at: 1] ifFalse: [1].
+	^weights
+!
 computeLivenessAndIntervals
-	| blocks nBlocks pos callPositions vregBlock globalMap globalVRegs numGlobal numWords useBits defBits liveIn liveOut blockIdToIdx changed inWork curEnd touched |
+	| blocks nBlocks blockWeights pos callPositions callInsts callWeights vregBlock globalMap globalVRegs numGlobal numWords useBits defBits liveIn liveOut blockIdToIdx changed inWork curEnd touched |
 	blocks := mFn blocks.
 	nBlocks := blocks size.
 	blockStarts := Array new: nBlocks.
 	blockEnds := Array new: nBlocks.
+	blockWeights := self computeBlockWeights: blocks.
 	intervals := Array new: numVRegs.
 	fixedBusy := Array new: 64.
 	1 to: 64 do: [:r | fixedBusy at: r put: OrderedCollection new].
 	callPositions := OrderedCollection new.
+	callInsts := OrderedCollection new.
+	callWeights := OrderedCollection new.
 	vregBlock := Array new: numVRegs withAll: 0.
 	blockIdToIdx := IdentityDictionary new: nBlocks * 2.
 	1 to: nBlocks do: [:bi | blockIdToIdx at: (blocks at: bi) put: bi].
@@ -221,14 +273,16 @@ computeLivenessAndIntervals
 		| blk weight activePhysDef |
 		blk := blocks at: bi.
 		blockStarts at: bi put: pos + 1.
-		weight := #(1 10 100 1000 10000) at: ((blk loopDepth min: 4) + 1).
+		weight := blockWeights at: bi.
 		activePhysDef := Array new: 64.
 		"At entry block, incoming ABI param registers are busy from pos 1 until copied."
 		blk instructions do: [:inst |
 			pos := pos + 1.
 			inst clobbersCall ifTrue: [
 				hasCalls := true.
-				callPositions add: pos].
+				callPositions add: pos.
+				callInsts add: inst.
+				callWeights add: weight].
 			"Process uses."
 			inst uses do: [:u |
 				u isVirtual
@@ -361,13 +415,14 @@ computeLivenessAndIntervals
 							| pIdx |
 							pIdx := blockIdToIdx at: pred ifAbsent: [0].
 							pIdx > 0 ifTrue: [inWork at: pIdx put: true]]]]]].
-		"Build exact per-block live ranges and exact call-crossing flags for all global vregs."
+		"Build exact per-block live ranges and exact call-crossing flags/costs for all global vregs."
 		curEnd := Array new: numGlobal withAll: 0.
 		touched := OrderedCollection new: 32.
 		1 to: nBlocks do: [:bi |
-			| bStart bEnd outArr insts nInsts |
+			| bStart bEnd outArr insts nInsts blkWeight |
 			bStart := blockStarts at: bi.
 			bEnd := blockEnds at: bi.
+			blkWeight := blockWeights at: bi.
 			bStart <= bEnd ifTrue: [
 				outArr := liveOut at: bi.
 				1 to: numWords do: [:w |
@@ -401,9 +456,17 @@ computeLivenessAndIntervals
 										curEnd at: gid put: 0]
 									ifFalse: [iv addRangeFrom: instPos to: instPos]]]].
 					inst clobbersCall ifTrue: [
+						| liveList |
+						liveList := callLiveMap at: inst ifAbsentPut: [OrderedCollection new].
 						touched do: [:gid |
 							(curEnd at: gid) > 0 ifTrue: [
-								(intervals at: (globalVRegs at: gid)) crossesCall: true]]].
+								| iv vr |
+								iv := intervals at: (globalVRegs at: gid).
+								vr := iv vreg.
+								(liveList identityIncludes: vr) ifFalse: [
+									liveList add: vr.
+									iv crossesCall: true.
+									iv addCallCrossCost: blkWeight * 2]]]].
 					inst uses do: [:u |
 						u isVirtual ifTrue: [
 							| gid |
@@ -422,35 +485,44 @@ computeLivenessAndIntervals
 		globalVRegs do: [:vid |
 			(intervals at: vid) finalizeRanges]].
 
-	"Pass 3: mark local intervals that cross any call site and adjust remat spill cost."
+	"Pass 3: mark local intervals that cross call sites, record callLiveMap/callCrossCost, and adjust remat spill cost."
 	callPositions := callPositions asArray.
+	callInsts := callInsts asArray.
+	callWeights := callWeights asArray.
 	1 to: numVRegs do: [:vid |
 		| iv |
 		iv := intervals at: vid.
 		iv notNil ifTrue: [
 			(globalMap at: vid) = 0 ifTrue: [
-				(self rangeFrom: iv startPos to: iv endPos crossesAnyIn: callPositions) ifTrue: [
-					iv crossesCall: true]].
+				self recordLocalCallCrossings: iv positions: callPositions insts: callInsts weights: callWeights].
 			iv vreg rematInfo notNil ifTrue: [
 				iv spillCost: (iv spillCost // 4 max: 1)]]]
 !
-rangeFrom: s to: e crossesAnyIn: sortedCalls
-	"Return true iff there is a call position c in sortedCalls with s < c and c < e."
-	| lo hi mid |
-	sortedCalls isEmpty ifTrue: [^false].
-	s + 1 >= e ifTrue: [^false].
+recordLocalCallCrossings: iv positions: sortedCalls insts: callInsts weights: callWeights
+	"Binary search for all call positions strictly inside (iv startPos, iv endPos)."
+	| s e n lo hi mid idx |
+	sortedCalls isEmpty ifTrue: [^self].
+	s := iv startPos.
+	e := iv endPos.
+	s + 1 >= e ifTrue: [^self].
+	n := sortedCalls size.
 	lo := 1.
-	hi := sortedCalls size.
+	hi := n.
+	idx := n + 1.
 	[lo <= hi] whileTrue: [
-		| c |
 		mid := (lo + hi) bitShift: -1.
-		c := sortedCalls at: mid.
-		c <= s
-			ifTrue: [lo := mid + 1]
-			ifFalse: [
-				c < e ifTrue: [^true].
-				hi := mid - 1]].
-	^false
+		(sortedCalls at: mid) > s
+			ifTrue: [
+				idx := mid.
+				hi := mid - 1]
+			ifFalse: [lo := mid + 1]].
+	[idx <= n and: [(sortedCalls at: idx) < e]] whileTrue: [
+		| liveList |
+		iv crossesCall: true.
+		iv addCallCrossCost: (callWeights at: idx) * 2.
+		liveList := callLiveMap at: (callInsts at: idx) ifAbsentPut: [OrderedCollection new].
+		liveList add: iv vreg.
+		idx := idx + 1]
 ! !
 
 !LTCRegAlloc methodsFor: 'linear scan'!
@@ -480,19 +552,23 @@ runLinearScan
 		inactive := isFPR ifTrue: [inactiveFPR] ifFalse: [inactiveGPR].
 		"Expire finished intervals and transition intervals entering/leaving lifetime holes."
 		self advanceActive: active inactive: inactive toPos: iv startPos.
-		"Try to pick a register (respecting hints, call-crossing, inactive overlaps, and fixed physical conflicts)."
-		freeReg := self pickFreeRegFor: iv active: active inactive: inactive isFPR: isFPR.
-		freeReg notNil
-			ifTrue: [
-				vr physReg: freeReg.
-				self insertActive: iv into: active.
-				(isFPR not and: [freeReg >= 19 and: [freeReg <= 28]]) ifTrue: [usedCalleeGPR add: freeReg].
-				(isFPR and: [freeReg >= 40 and: [freeReg <= 47]]) ifTrue: [usedCalleeFPR add: freeReg]]
+		"Cheap rematerializable GPRs (e.g. globalAddr, constInt) crossing calls should rematerialize rather than consume scarce callee-saved GPRs."
+		(iv crossesCall and: [isFPR not and: [allocatableCalleeGPR size <= 6 and: [vr rematInfo notNil and: [iv spillCost <= iv callCrossCost]]]])
+			ifTrue: [vr physReg: nil]
 			ifFalse: [
-				self spillOrEvict: iv active: active inactive: inactive isFPR: isFPR usedCalleeGPR: usedCalleeGPR usedCalleeFPR: usedCalleeFPR]].
+				"Try to pick a register (respecting hints, call-crossing, inactive overlaps, and fixed physical conflicts)."
+				freeReg := self pickFreeRegFor: iv active: active inactive: inactive isFPR: isFPR.
+				freeReg notNil
+					ifTrue: [
+						vr physReg: freeReg.
+						self insertActive: iv into: active.
+						(isFPR not and: [freeReg >= 19 and: [freeReg <= 28]]) ifTrue: [usedCalleeGPR add: freeReg].
+						(isFPR and: [freeReg >= 40 and: [freeReg <= 47]]) ifTrue: [usedCalleeFPR add: freeReg]]
+					ifFalse: [
+						self spillOrEvict: iv active: active inactive: inactive isFPR: isFPR usedCalleeGPR: usedCalleeGPR usedCalleeFPR: usedCalleeFPR]]].
 
-	irFn isInterpreter ifTrue: [
-		19 to: 28 do: [:r | usedCalleeGPR add: r]].
+	irFn pinnedRegs do: [:r |
+		(r >= 19 and: [r <= 28]) ifTrue: [usedCalleeGPR add: r]].
 	mFn savedGPRs: (usedCalleeGPR asSortedCollection asArray).
 	mFn savedFPRs: (usedCalleeFPR asSortedCollection asArray)
 !
@@ -544,12 +620,36 @@ pickFreeRegFor: iv active: active inactive: inactive isFPR: isFPR
 	(hintReg notNil and: [(inUse at: hintReg + 1) not and: [
 		(self isRegAllowed: hintReg forInterval: iv isFPR: isFPR)]]) ifTrue: [
 		^hintReg].
-	"Build preferred search order: callee-saved only if crossesCall, else caller-saved first then callee-saved."
+	"Build preferred search order: callee-saved first if crossesCall (unless PGO shows crossed calls are much colder than entry/uses), else caller-saved then callee-saved."
 	iv crossesCall
 		ifTrue: [
+			"PGO shrink-wrapping / cold-call caller-saved allocation: if all crossed calls are very cold relative to function entry (avoids prologue/epilogue saves) or relative to uses under a constrained callee-saved pool, prefer x8..x14 first."
+			(isFPR not and: [hasProfile and: [iv vreg rematInfo isNil and: [iv callCrossCount > 0 and: [iv callCrossCount <= 6 and: [
+				(entryWeight >= 16 and: [(iv callCrossCost * 4) < entryWeight and: [(iv callCrossCost * 2) < iv spillCost]])
+					or: [allocatableCalleeGPR size <= 6 and: [(iv callCrossCost * 64) < iv spillCost]]]]]]]) ifTrue: [
+				(hintReg notNil and: [hintReg >= 8 and: [hintReg <= 14 and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]]) ifTrue: [
+					iv vreg callerSavedAcrossCall: true.
+					self assignSpillSlotIfNeeded: iv vreg.
+					^hintReg].
+				coldCallerGPR do: [:r |
+					((inUse at: r + 1) not and: [(self conflictsWithFixed: r interval: iv) not]) ifTrue: [
+						iv vreg callerSavedAcrossCall: true.
+						self assignSpillSlotIfNeeded: iv vreg.
+						^r]]].
 			pool := isFPR ifTrue: [allocatableCalleeFPR] ifFalse: [allocatableCalleeGPR].
 			pool do: [:r |
 				((inUse at: r + 1) not and: [(self conflictsWithFixed: r interval: iv) not]) ifTrue: [^r]].
+			"Fallback cold-call caller-saved allocation when all callee-saved GPRs are busy."
+			(isFPR not and: [iv vreg rematInfo isNil and: [iv callCrossCount > 0 and: [iv callCrossCount <= 12 and: [(iv callCrossCost * 2) < iv spillCost]]]]) ifTrue: [
+				(hintReg notNil and: [hintReg >= 8 and: [hintReg <= 14 and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]]) ifTrue: [
+					iv vreg callerSavedAcrossCall: true.
+					self assignSpillSlotIfNeeded: iv vreg.
+					^hintReg].
+				coldCallerGPR do: [:r |
+					((inUse at: r + 1) not and: [(self conflictsWithFixed: r interval: iv) not]) ifTrue: [
+						iv vreg callerSavedAcrossCall: true.
+						self assignSpillSlotIfNeeded: iv vreg.
+						^r]]].
 			^nil]
 		ifFalse: [
 			pool := isFPR ifTrue: [allocatableCallerFPR] ifFalse: [allocatableCallerGPR].
@@ -575,7 +675,7 @@ isRegAllowed: reg forInterval: iv isFPR: isFPR
 			(iv crossesCall and: [(reg >= 40 and: [reg <= 47]) not]) ifTrue: [^false]]
 		ifFalse: [
 			(reg < 0 or: [reg > 28 or: [reg >= 15 and: [reg <= 18]]]) ifTrue: [^false].
-			(irFn isInterpreter and: [reg >= 19 and: [reg <= 24]]) ifTrue: [^false].
+			(irFn pinnedRegs includes: reg) ifTrue: [^false].
 			(iv crossesCall and: [(reg >= 19 and: [reg <= 28]) not]) ifTrue: [^false]].
 	^(self conflictsWithFixed: reg interval: iv) not
 !
@@ -588,24 +688,25 @@ conflictsWithFixed: reg interval: iv
 	^false
 !
 spillOrEvict: iv active: active inactive: inactive isFPR: isFPR usedCalleeGPR: usedCalleeGPR usedCalleeFPR: usedCalleeFPR
-	| bestVictim bestScore |
+	| bestVictim bestCost |
 	bestVictim := nil.
-	bestScore := iv spillCost * 1000 // ((iv endPos - iv startPos) max: 1).
+	bestCost := iv spillCost.
 	active do: [:cand |
 		| reg |
 		reg := cand vreg physReg.
 		((self isRegAllowed: reg forInterval: iv isFPR: isFPR) and: [
 			(inactive anySatisfy: [:ia | ia vreg physReg = reg and: [ia overlaps: iv]]) not]) ifTrue: [
-			| score |
-			score := cand spillCost * 1000 // ((cand endPos - cand startPos) max: 1).
-			(score < bestScore or: [score = bestScore and: [cand endPos > iv endPos]]) ifTrue: [
-				bestScore := score.
+			| cost |
+			cost := cand spillCost.
+			(cost < bestCost or: [cost = bestCost and: [cand endPos > iv endPos]]) ifTrue: [
+				bestCost := cost.
 				bestVictim := cand]]].
 	bestVictim notNil
 		ifTrue: [
 			| reg |
 			reg := bestVictim vreg physReg.
 			bestVictim vreg physReg: nil.
+			bestVictim vreg callerSavedAcrossCall: false.
 			self assignSpillSlotIfNeeded: bestVictim vreg.
 			active remove: bestVictim.
 			iv vreg physReg: reg.
@@ -775,6 +876,20 @@ rewriteGeneralInst: inst into: out
 			ifFalse: [t physReg notNil ifTrue: [mFn physRegs at: t physReg + 1] ifFalse: [useMap at: t]])].
 	inst uses: newUses.
 	inst defs: newDefs.
+	inst clobbersCall ifTrue: [
+		| callSaves |
+		callSaves := callLiveMap at: inst ifAbsent: [nil].
+		callSaves notNil ifTrue: [
+			callSaves do: [:vr |
+				(vr callerSavedAcrossCall and: [vr physReg notNil and: [vr rematInfo isNil]]) ifTrue: [
+					self emitSpillStorePhys: (mFn physRegs at: vr physReg + 1) vreg: vr into: out]].
+			out add: inst.
+			callSaves do: [:vr |
+				(vr callerSavedAcrossCall and: [vr physReg notNil]) ifTrue: [
+					self emitReloadOrRemat: vr intoPhys: (mFn physRegs at: vr physReg + 1) into: out]].
+			spillStores do: [:ss |
+				self emitSpillStorePhys: (ss at: 1) vreg: (ss at: 2) into: out].
+			^self]].
 	out add: inst.
 	spillStores do: [:ss |
 		self emitSpillStorePhys: (ss at: 1) vreg: (ss at: 2) into: out]

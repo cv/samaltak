@@ -6,7 +6,7 @@ Object subclass: #LTCType
 LTCType comment: 'Utility methods for Lowtalk compiler IR types, represented as Symbols: #void #bool #i8 #u8 #i16 #u16 #i32 #u32 #i64 #u64 #ptr #f32 #f64.'!
 
 Object subclass: #LTCModule
-	instanceVariableNames: 'abi functions functionMap globals globalMap strings stringMap externSymbols weakExternSymbols primitiveTableGlobal primitiveCountGlobal'
+	instanceVariableNames: 'abi functions functionMap globals globalMap strings stringMap externSymbols weakExternSymbols primitiveTableGlobal primitiveCountGlobal profileData'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -27,21 +27,21 @@ Object subclass: #LTCAlloca
 LTCAlloca comment: 'I am a stack-allocated local variable (address-taken scalar, struct, or local array).'!
 
 Object subclass: #LTCJumpTable
-	instanceVariableNames: 'id entries targetBlocks'
+	instanceVariableNames: 'id entries targetBlocks pinnedReg'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
-LTCJumpTable comment: 'I am a jump table (computed goto ops table or dense switch table) mapping integer indices to LTCBlocks.'!
+LTCJumpTable comment: 'I am a jump table (computed goto table or dense switch table) mapping integer indices to LTCBlocks.'!
 
 Object subclass: #LTCFunction
-	instanceVariableNames: 'module name returnType paramTypes paramNames isStatic isExport isNoReturn isInterpreter params allocas blocks jumpTables nextInstId nextBlockId nextTableId pinnedVars regAllocInfo machineBlocks'
+	instanceVariableNames: 'module name returnType paramTypes paramNames isStatic isExport isNoReturn hasComputedGoto params allocas blocks jumpTables nextInstId nextBlockId nextTableId pinnedVars pinnedRegs regAllocInfo machineBlocks'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
 LTCFunction comment: 'I am a compiled Lowtalk function in SSA CFG form.'!
 
 Object subclass: #LTCBlock
-	instanceVariableNames: 'id name function phis instructions predecessors successors idom domChildren rpoIndex loopDepth isCold sealed incompletePhis varDefs'
+	instanceVariableNames: 'id name function phis instructions predecessors successors idom domChildren rpoIndex loopDepth isCold execCount sealed incompletePhis varDefs'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -137,6 +137,12 @@ setABI: anABI
 !LTCModule methodsFor: 'accessing'!
 abi
 	^abi
+!
+profileData
+	^profileData
+!
+profileData: anLTCProfileData
+	profileData := anLTCProfileData
 !
 functions
 	^functions
@@ -308,6 +314,12 @@ targetBlocks
 !
 targetBlocks: anArray
 	targetBlocks := anArray
+!
+pinnedReg
+	^pinnedReg
+!
+pinnedReg: aRegNumberOrNil
+	pinnedReg := aRegNumberOrNil
 ! !
 
 !LTCFunction class methodsFor: 'instance creation'!
@@ -325,7 +337,7 @@ setModule: anLTCModule name: aString returnType: retType paramTypes: pTypes
 	isStatic := false.
 	isExport := false.
 	isNoReturn := false.
-	isInterpreter := false.
+	hasComputedGoto := false.
 	params := OrderedCollection new.
 	allocas := OrderedCollection new.
 	blocks := OrderedCollection new.
@@ -333,7 +345,8 @@ setModule: anLTCModule name: aString returnType: retType paramTypes: pTypes
 	nextInstId := 0.
 	nextBlockId := 0.
 	nextTableId := 0.
-	pinnedVars := Dictionary new
+	pinnedVars := Dictionary new.
+	pinnedRegs := Set new
 ! !
 
 !LTCFunction methodsFor: 'accessing'!
@@ -373,11 +386,11 @@ isNoReturn
 isNoReturn: aBoolean
 	isNoReturn := aBoolean
 !
-isInterpreter
-	^isInterpreter
+hasComputedGoto
+	^hasComputedGoto
 !
-isInterpreter: aBoolean
-	isInterpreter := aBoolean
+hasComputedGoto: aBoolean
+	hasComputedGoto := aBoolean
 !
 params
 	^params
@@ -399,6 +412,9 @@ jumpTables
 !
 pinnedVars
 	^pinnedVars
+!
+pinnedRegs
+	^pinnedRegs
 !
 machineBlocks
 	^machineBlocks
@@ -527,6 +543,21 @@ isCold
 !
 isCold: aBoolean
 	isCold := aBoolean
+!
+execCount
+	^execCount
+!
+execCount: anIntegerOrNil
+	execCount := anIntegerOrNil
+!
+prependInsts: anArray
+	| newInsts |
+	newInsts := OrderedCollection new: instructions size + anArray size.
+	anArray do: [:inst |
+		inst block: self.
+		newInsts add: inst].
+	newInsts addAll: instructions.
+	instructions := newInsts
 !
 sealed
 	^sealed
@@ -706,10 +737,10 @@ isPhi
 	^op == #phi
 !
 hasSideEffects
-	^op == #store or: [op == #writePinned or: [op == #memcpy or: [op == #memsetZero or: [
+	^op == #store or: [op == #writePinned or: [op == #memcpy or: [op == #memsetZero or: [op == #fillWords or: [
 		op == #call or: [op == #callIndirect or: [
 		op == #atomicLoad or: [op == #atomicStore or: [op == #atomicXchg or: [op == #memBarrier or: [
-		op == #cycleCounter or: [self isTerminator]]]]]]]]]]]
+		op == #cycleCounter or: [self isTerminator]]]]]]]]]]]]
 !
 isPure
 	^self hasSideEffects not and: [op ~~ #load and: [op ~~ #readPinned and: [op ~~ #param and: [op ~~ #phi and: [op ~~ #extractSecond]]]]]
