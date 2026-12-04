@@ -39,9 +39,11 @@ translate: image
 	$(VM) $(OUT)/samaltak.image --headless --eval "[VMTranslator generateVM. 'ok'] on: Error do: [:e | e messageText]"
 	$(MAKE) -C vm
 
-# Compile the VM directly from Lowtalk to native ARM64 Mach-O without generating C or invoking a C compiler.
-# Profile-guided: vm/direct.profdata (if present) steers optimization; `make vm-direct-pgo` retrains it. NO_PGO=1 skips it.
-DIRECT_PGO_PROFILE := vm/direct.profdata
+# Compile the VM directly from Lowtalk to native code without generating C or invoking a C compiler: ARM64 Mach-O on
+# macOS, x86-64 ELF on Linux.
+# Profile-guided: vm/direct.profdata (ARM64) or vm/direct-x86_64.profdata (if present) steers optimization;
+# `make vm-direct-pgo` retrains it. NO_PGO=1 skips it.
+DIRECT_PGO_PROFILE := $(if $(filter x86_64 amd64,$(shell uname -m)),vm/direct-x86_64.profdata,vm/direct.profdata)
 ifeq ($(and $(wildcard $(DIRECT_PGO_PROFILE)),$(if $(NO_PGO),,yes)),yes)
   DIRECT_PLATFORM_EXPR = LowtalkCompiler buildPlatformVMTo: '$(OUT)/samaltak-direct' profile: '$(DIRECT_PGO_PROFILE)'
   DIRECT_HEADLESS_EXPR = LowtalkCompiler buildHeadlessVMTo: '$(OUT)/samaltak-direct-headless' profile: '$(DIRECT_PGO_PROFILE)'
@@ -56,7 +58,7 @@ vm-direct: image
 vm-direct-headless: image
 	$(VM) $(OUT)/samaltak.image --headless --eval "$(DIRECT_HEADLESS_EXPR)"
 
-# Bootstrap the native ARM64 VM from boot/bootvm.c + boot/seed.image without vm/gen/.
+# Bootstrap the native VM from boot/bootvm.c + boot/seed.image without vm/gen/.
 vm-bootstrap:
 	OUT=$(OUT)/bootstrap boot/bootstrap.sh $(OUT)/samaltak-bootstrap
 
@@ -67,12 +69,12 @@ vm-direct-pgo: image
 	rm -rf $(OUT)/pgo
 	mkdir -p $(OUT)/pgo/prof
 	$(VM) $(OUT)/samaltak.image --headless --eval "LowtalkCompiler buildPlatformVMForProfileGenTo: '$(OUT)/pgo/samaltak-pgo-gen' metaFile: '$(OUT)/pgo/profile.meta' defaultRaw: '$(OUT)/pgo/prof/default.profraw'"
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/1.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/2.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/bench.st)" > /dev/null
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/3.profraw $(OUT)/pgo/samaltak-pgo-gen --jit baseline $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/4.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/5.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
-	SAMALTAK_PROFRAW=$(OUT)/pgo/prof/6.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --eval "| r f d s a b | r := 0. 1 to: 200000 do: [:i | r := r + i]. f := 0.0. 1 to: 50000 do: [:i | f := f + (i * 1.5)]. d := Dictionary new. 1 to: 5000 do: [:i | d at: i put: i]. 1 to: 5000 do: [:i | d at: i]. s := WriteStream on: String new. 1 to: 3000 do: [:i | s nextPutAll: i printString]. 1 to: 50000 do: [:i | a := Array new: 4. a at: 1 put: i]. b := [:x | x + 1]. 1 to: 100000 do: [:i | r := b value: r]. r" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/1.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/2.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/bench.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/3.profraw $(OUT)/pgo/samaltak-pgo-gen --jit baseline $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/4.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/5.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/6.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --eval "| r f d s a b | r := 0. 1 to: 200000 do: [:i | r := r + i]. f := 0.0. 1 to: 50000 do: [:i | f := f + (i * 1.5)]. d := Dictionary new. 1 to: 5000 do: [:i | d at: i put: i]. 1 to: 5000 do: [:i | d at: i]. s := WriteStream on: String new. 1 to: 3000 do: [:i | s nextPutAll: i printString]. 1 to: 50000 do: [:i | a := Array new: 4. a at: 1 put: i]. b := [:x | x + 1]. 1 to: 100000 do: [:i | r := b value: r]. r" > /dev/null
 	$(VM) $(OUT)/samaltak.image --headless --eval "LTCProfileData mergeRawFiles: #('$(OUT)/pgo/prof/1.profraw' '$(OUT)/pgo/prof/2.profraw' '$(OUT)/pgo/prof/3.profraw' '$(OUT)/pgo/prof/4.profraw' '$(OUT)/pgo/prof/5.profraw' '$(OUT)/pgo/prof/6.profraw') metaFile: '$(OUT)/pgo/profile.meta' toProfile: '$(DIRECT_PGO_PROFILE)'"
 	rm -rf $(OUT)/pgo
 

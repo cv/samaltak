@@ -1,5 +1,5 @@
 Object subclass: #LTCEncodedFunction
-	instanceVariableNames: 'name isStatic isExport codeBytes relocations jumpTables'
+	instanceVariableNames: 'name isStatic isExport codeBytes relocations jumpTables alignment'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
@@ -45,6 +45,13 @@ relocations
 !
 jumpTables
 	^jumpTables
+!
+alignment
+	"Byte alignment of the function's start (16 unless set)."
+	^alignment ifNil: [16]
+!
+alignment: anInteger
+	alignment := anInteger
 ! !
 
 !LTCArm64Encoder class methodsFor: 'encoding'!

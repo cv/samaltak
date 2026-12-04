@@ -132,7 +132,7 @@ arm: ident microseconds: us periodic: periodic
 !
 threadCycles
 	<export>
-	^-1
+	^-1 asInt64
 !
 open: ident
 	"The timerfd of ident and its thread."

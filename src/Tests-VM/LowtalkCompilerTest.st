@@ -3,7 +3,7 @@ TestCase subclass: #LowtalkCompilerTest
 	classVariableNames: ''
 	package: 'Tests-VM'!
 
-LowtalkCompilerTest comment: 'I test the direct Lowtalk-to-ARM64 compiler (LowtalkCompiler), verifying native Mach-O code generation, optimization passes, and execution parity with LowtalkSample without invoking a C compiler.'!
+LowtalkCompilerTest comment: 'I test the direct Lowtalk compiler (LowtalkCompiler) for the host (ARM64 Mach-O on macOS, x86-64 ELF on Linux), verifying native code generation, optimization passes, and execution parity with LowtalkSample without invoking a C compiler.'!
 
 !LowtalkCompilerTest methodsFor: 'running'!
 timeLimitMilliseconds
@@ -65,20 +65,36 @@ testSampleDirectPGO
 	self assert: (useRun output copyFrom: 1 to: expected size) equals: expected.
 	self assert: ((useRun output allButFirst: expected size) beginsWith: 'argc=2 ')
 !
-testMachOHeaderAndObjectFile
-	| dir objPath size bytes magic cpuType fileType |
+testObjectFileHeader
+	"The host's object format: Mach-O ARM64 on macOS, ELF x86-64 relocatable on Linux."
+	| dir objPath size bytes |
 	dir := self scratchDirectory.
 	objPath := dir , '/sample.o'.
 	size := LowtalkCompiler compileModules: {LowtalkSample} toObjectFile: objPath.
 	self assert: size > 256.
 	bytes := File readBytes: objPath.
 	self assert: bytes size equals: size.
-	magic := bytes uint32At: 1.
-	cpuType := bytes uint32At: 5.
-	fileType := bytes uint32At: 13.
-	self assert: magic equals: 16rFEEDFACF.
-	self assert: cpuType equals: 16r0100000C.
-	self assert: fileType equals: 1
+	LowtalkCompiler hostABI isDarwin
+		ifTrue: [
+			self assert: (bytes uint32At: 1) equals: 16rFEEDFACF.
+			self assert: (bytes uint32At: 5) equals: 16r0100000C.
+			self assert: (bytes uint32At: 13) equals: 1]
+		ifFalse: [
+			self assert: (bytes copyFrom: 1 to: 4) equals: #[16r7F 16r45 16r4C 16r46].
+			self assert: (bytes at: 5) equals: 2.
+			self assert: (bytes uint16At: 17) equals: 1.
+			self assert: (bytes uint16At: 19) equals: 62]
+!
+testAmd64ImmediateEncoding
+	"x86-64 immediates: any value at 32 bits and below, a sign-extended imm32 at 64 bits."
+	| lower |
+	lower := LTCAmd64Lower new.
+	self assert: (lower immFor: 16rFFFFFFFF width: #w) equals: -1.
+	self assert: (lower immFor: 200 width: #b) equals: -56.
+	self assert: (lower immFor: 16r7FFFFFFF width: #x) equals: 16r7FFFFFFF.
+	self assert: (lower immFor: -16r80000000 width: #x) equals: -16r80000000.
+	self assert: (lower immFor: 16r80000000 width: #x) isNil.
+	self assert: (lower immFor: 16rFFFFFFFFFFFFFFFF width: #x) equals: -1
 !
 testLogicalImmediateEncoding
 	"Valid ARM64 bitmask immediates encode cleanly; 0, all-ones, and non-repeating patterns answer nil."

@@ -1289,12 +1289,12 @@ computeNonEscapingGlobals
 	| candidates |
 	candidates := Set new.
 	module globals do: [:g |
-		g byteSize <= 8 ifTrue: [candidates add: g name]].
+		g byteSize <= 8 ifTrue: [candidates add: g]].
 	candidates isEmpty ifTrue: [^candidates].
 	module globals do: [:g |
 		g relocations do: [:rel |
 			(rel at: 3) ~~ #string ifTrue: [
-				candidates remove: (rel at: 2) ifAbsent: []]]].
+				candidates remove: (module globalNamed: (rel at: 2)) ifAbsent: []]]].
 	module functions do: [:fn |
 		fn blocks do: [:b |
 			b phis do: [:phi |

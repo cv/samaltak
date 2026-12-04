@@ -91,7 +91,10 @@ addRangeFrom: s to: e
 	ranges add: s; add: e
 !
 finalizeRanges
-	"Sort and coalesce recorded [s, e] range pairs; update startPos and endPos."
+	^self finalizeRangesMergingGap: 1
+!
+finalizeRangesMergingGap: gap
+	"Sort and coalesce recorded [s, e] range pairs less than gap + 1 positions apart; update startPos and endPos."
 	| n pairs out s e |
 	ranges isNil ifTrue: [^self].
 	n := ranges size.
@@ -112,7 +115,7 @@ finalizeRanges
 	2 to: pairs size do: [:i |
 		| p |
 		p := pairs at: i.
-		p key <= (e + 1)
+		p key <= (e + gap)
 			ifTrue: [p value > e ifTrue: [e := p value]]
 			ifFalse: [
 				out add: s; add: e.
@@ -124,6 +127,24 @@ finalizeRanges
 	out size = 2
 		ifTrue: [ranges := nil]
 		ifFalse: [ranges := out asArray]
+!
+rangePairsInto: aCollection
+	ranges isNil ifTrue: [^aCollection add: startPos -> endPos].
+	1 to: ranges size by: 2 do: [:i | aCollection add: (ranges at: i) -> (ranges at: i + 1)]
+!
+absorb: other
+	"Merge other's live ranges and costs into mine (copy coalescing)."
+	| pairs |
+	pairs := OrderedCollection new.
+	self rangePairsInto: pairs.
+	other rangePairsInto: pairs.
+	ranges := nil.
+	pairs do: [:p | self addRangeFrom: p key to: p value].
+	self finalizeRangesMergingGap: 0.
+	spillCost := spillCost + other spillCost.
+	crossesCall := crossesCall or: [other crossesCall].
+	callCrossCost := callCrossCost + other callCrossCost.
+	callCrossCount := callCrossCount + other callCrossCount
 !
 coversPos: pos
 	"Return true iff pos lies inside an active live range of this interval (strictly before range end, or matching a zero-length def)."
@@ -203,14 +224,7 @@ allocateFunction: anLTCMFunction
 	irFn := mFn irFunction.
 	mFn blocks isEmpty ifTrue: [^mFn].
 	numVRegs := mFn vregs size.
-	"Register pools: x15, x16, x17 are scratch; x18 is Darwin reserved; exclude any function-pinned callee-saved regs."
-	coldCallerGPR := #(14 13 12 11 10 9 8).
-	allocatableCallerGPR := #(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14).
-	allocatableCalleeGPR := irFn pinnedRegs isEmpty
-		ifTrue: [#(19 20 21 22 23 24 25 26 27 28)]
-		ifFalse: [(#(19 20 21 22 23 24 25 26 27 28) reject: [:r | irFn pinnedRegs includes: r]) asArray].
-	allocatableCallerFPR := #(48 49 50 51 52 53 54 55 56 57 58 59 60 61 32 33 34 35 36 37 38 39).
-	allocatableCalleeFPR := #(40 41 42 43 44 45 46 47).
+	self initRegisterPools.
 	hasCalls := false.
 	spillCount := 0.
 	callLiveMap := IdentityDictionary new.
@@ -220,6 +234,47 @@ allocateFunction: anLTCMFunction
 	self rewriteAllBlocks.
 	self insertPrologueAndEpilogue.
 	^mFn
+! !
+
+!LTCRegAlloc methodsFor: 'target registers'!
+initRegisterPools
+	"Register pools: x15, x16, x17 are scratch; x18 is Darwin reserved; exclude any function-pinned callee-saved regs."
+	coldCallerGPR := #(14 13 12 11 10 9 8).
+	allocatableCallerGPR := #(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14).
+	allocatableCalleeGPR := irFn pinnedRegs isEmpty
+		ifTrue: [#(19 20 21 22 23 24 25 26 27 28)]
+		ifFalse: [(#(19 20 21 22 23 24 25 26 27 28) reject: [:r | irFn pinnedRegs includes: r]) asArray].
+	allocatableCallerFPR := #(48 49 50 51 52 53 54 55 56 57 58 59 60 61 32 33 34 35 36 37 38 39).
+	allocatableCalleeFPR := #(40 41 42 43 44 45 46 47)
+!
+isCalleeSavedGPR: r
+	^r >= 19 and: [r <= 28]
+!
+isCalleeSavedFPR: r
+	^r >= 40 and: [r <= 47]
+!
+isAllocatableGPR: r
+	^r >= 0 and: [r <= 28 and: [r < 15 or: [r > 18]]]
+!
+isAllocatableFPR: r
+	^r >= 32 and: [r < 62]
+!
+isColdCallerGPR: r
+	^r >= 8 and: [r <= 14]
+!
+scratchGPR
+	^16
+!
+scratchFPR
+	^62
+!
+rangeMergeGap
+	"Live ranges this close are merged: 1 also merges a use at p with a redefinition at p + 1."
+	^1
+!
+keepsFixedDefsAcrossUses
+	"Whether a fixed physical register stays busy from its def through every later use (not only the first)."
+	^false
 ! !
 
 !LTCRegAlloc methodsFor: 'liveness and intervals'!
@@ -309,7 +364,7 @@ computeLivenessAndIntervals
 							defP notNil
 								ifTrue: [
 									(fixedBusy at: pr + 1) add: (defP -> pos).
-									activePhysDef at: pr + 1 put: nil]
+									self keepsFixedDefsAcrossUses ifFalse: [activePhysDef at: pr + 1 put: nil]]
 								ifFalse: [
 									bi = 1 ifTrue: [
 										(fixedBusy at: pr + 1) add: (1 -> pos)]]]]].
@@ -483,7 +538,7 @@ computeLivenessAndIntervals
 						curEnd at: gid put: 0]].
 				touched removeAll]].
 		globalVRegs do: [:vid |
-			(intervals at: vid) finalizeRanges]].
+			(intervals at: vid) finalizeRangesMergingGap: self rangeMergeGap]].
 
 	"Pass 3: mark local intervals that cross call sites, record callLiveMap/callCrossCost, and adjust remat spill cost."
 	callPositions := callPositions asArray.
@@ -562,13 +617,13 @@ runLinearScan
 					ifTrue: [
 						vr physReg: freeReg.
 						self insertActive: iv into: active.
-						(isFPR not and: [freeReg >= 19 and: [freeReg <= 28]]) ifTrue: [usedCalleeGPR add: freeReg].
-						(isFPR and: [freeReg >= 40 and: [freeReg <= 47]]) ifTrue: [usedCalleeFPR add: freeReg]]
+						(isFPR not and: [self isCalleeSavedGPR: freeReg]) ifTrue: [usedCalleeGPR add: freeReg].
+						(isFPR and: [self isCalleeSavedFPR: freeReg]) ifTrue: [usedCalleeFPR add: freeReg]]
 					ifFalse: [
 						self spillOrEvict: iv active: active inactive: inactive isFPR: isFPR usedCalleeGPR: usedCalleeGPR usedCalleeFPR: usedCalleeFPR]]].
 
 	irFn pinnedRegs do: [:r |
-		(r >= 19 and: [r <= 28]) ifTrue: [usedCalleeGPR add: r]].
+		(self isCalleeSavedGPR: r) ifTrue: [usedCalleeGPR add: r]].
 	mFn savedGPRs: (usedCalleeGPR asSortedCollection asArray).
 	mFn savedFPRs: (usedCalleeFPR asSortedCollection asArray)
 !
@@ -627,7 +682,7 @@ pickFreeRegFor: iv active: active inactive: inactive isFPR: isFPR
 			(isFPR not and: [hasProfile and: [iv vreg rematInfo isNil and: [iv callCrossCount > 0 and: [iv callCrossCount <= 6 and: [
 				(entryWeight >= 16 and: [(iv callCrossCost * 4) < entryWeight and: [(iv callCrossCost * 2) < iv spillCost]])
 					or: [allocatableCalleeGPR size <= 6 and: [(iv callCrossCost * 64) < iv spillCost]]]]]]]) ifTrue: [
-				(hintReg notNil and: [hintReg >= 8 and: [hintReg <= 14 and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]]) ifTrue: [
+				(hintReg notNil and: [(self isColdCallerGPR: hintReg) and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]) ifTrue: [
 					iv vreg callerSavedAcrossCall: true.
 					self assignSpillSlotIfNeeded: iv vreg.
 					^hintReg].
@@ -641,7 +696,7 @@ pickFreeRegFor: iv active: active inactive: inactive isFPR: isFPR
 				((inUse at: r + 1) not and: [(self conflictsWithFixed: r interval: iv) not]) ifTrue: [^r]].
 			"Fallback cold-call caller-saved allocation when all callee-saved GPRs are busy."
 			(isFPR not and: [iv vreg rematInfo isNil and: [iv callCrossCount > 0 and: [iv callCrossCount <= 12 and: [(iv callCrossCost * 2) < iv spillCost]]]]) ifTrue: [
-				(hintReg notNil and: [hintReg >= 8 and: [hintReg <= 14 and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]]) ifTrue: [
+				(hintReg notNil and: [(self isColdCallerGPR: hintReg) and: [(inUse at: hintReg + 1) not and: [(self conflictsWithFixed: hintReg interval: iv) not]]]) ifTrue: [
 					iv vreg callerSavedAcrossCall: true.
 					self assignSpillSlotIfNeeded: iv vreg.
 					^hintReg].
@@ -671,12 +726,12 @@ resolveHintReg: vr isFPR: isFPR
 isRegAllowed: reg forInterval: iv isFPR: isFPR
 	isFPR
 		ifTrue: [
-			(reg < 32 or: [reg >= 62]) ifTrue: [^false].
-			(iv crossesCall and: [(reg >= 40 and: [reg <= 47]) not]) ifTrue: [^false]]
+			(self isAllocatableFPR: reg) ifFalse: [^false].
+			(iv crossesCall and: [(self isCalleeSavedFPR: reg) not]) ifTrue: [^false]]
 		ifFalse: [
-			(reg < 0 or: [reg > 28 or: [reg >= 15 and: [reg <= 18]]]) ifTrue: [^false].
+			(self isAllocatableGPR: reg) ifFalse: [^false].
 			(irFn pinnedRegs includes: reg) ifTrue: [^false].
-			(iv crossesCall and: [(reg >= 19 and: [reg <= 28]) not]) ifTrue: [^false]].
+			(iv crossesCall and: [(self isCalleeSavedGPR: reg) not]) ifTrue: [^false]].
 	^(self conflictsWithFixed: reg interval: iv) not
 !
 conflictsWithFixed: reg interval: iv
@@ -1064,7 +1119,7 @@ expandParCopy: inst into: out
 				| c srcR tmpR |
 				c := regCopies first.
 				srcR := c at: 2.
-				tmpR := (c at: 3) ifTrue: [62] ifFalse: [16].
+				tmpR := (c at: 3) ifTrue: [self scratchFPR] ifFalse: [self scratchGPR].
 				self emitPhysMoveFrom: srcR to: tmpR isFPR: (c at: 3) into: out.
 				regCopies do: [:other |
 					(other at: 2) = srcR ifTrue: [other at: 2 put: tmpR]]]].
@@ -1078,7 +1133,7 @@ expandParCopy: inst into: out
 				ifTrue: [self emitReloadOrRemat: s intoPhys: (mFn physRegs at: d physReg + 1) into: out]
 				ifFalse: [
 					| sr |
-					sr := d isFPR ifTrue: [self physFPR: 30] ifFalse: [self physGPR: 16].
+					sr := mFn physRegs at: (d isFPR ifTrue: [self scratchFPR] ifFalse: [self scratchGPR]) + 1.
 					self emitReloadOrRemat: s intoPhys: sr into: out.
 					self emitSpillStorePhys: sr vreg: d into: out]]]
 !

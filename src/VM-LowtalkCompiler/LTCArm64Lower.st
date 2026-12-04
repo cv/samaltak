@@ -2039,19 +2039,23 @@ detachTerminatorFrom: mb
 		saved addFirst: mb instructions removeLast].
 	^saved
 !
-eliminateDeadMachineInsts
-	"Remove pure Machine IR instructions whose sole virtual def has zero external uses."
-	| nVRegs pureOps vUses changed |
-	nVRegs := mFn vregs size.
-	nVRegs = 0 ifTrue: [^self].
-	pureOps := IdentitySet withAll: #(
+pureMachineOps
+	"Machine IR ops without side effects: removable when their sole virtual def is unused."
+	^#(
 		#mov #movz #movn #movk #adrp #addLo #adrpGot #ldrGotLo #leaStack
 		#addImm #subImm #add #sub #addShift #subShift #mul
 		#and #orr #orn #eor #andImm #orrImm #eorImm
 		#lslImm #lsrImm #asrImm #rorImm #lslv #lsrv #asrv #madd #msub
 		#uxtb #uxth #sxtb #sxth #sxtw #rbit #clz #rev16 #cset #csel
 		#fmov #fmovFromGpr #fmovToGpr #fadd #fsub #fmul #fdiv
-		#fabs #fneg #fsqrt #ftrunc #fcvt #scvtf #ucvtf #fcvtzs #fcvtzu).
+		#fabs #fneg #fsqrt #ftrunc #fcvt #scvtf #ucvtf #fcvtzs #fcvtzu)
+!
+eliminateDeadMachineInsts
+	"Remove pure Machine IR instructions whose sole virtual def has zero external uses."
+	| nVRegs pureOps vUses changed |
+	nVRegs := mFn vregs size.
+	nVRegs = 0 ifTrue: [^self].
+	pureOps := IdentitySet withAll: self pureMachineOps.
 	vUses := Array new: nVRegs withAll: 0.
 	mFn blocks do: [:blk |
 		blk instructions do: [:inst |

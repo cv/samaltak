@@ -6,11 +6,18 @@ Object subclass: #LTCType
 LTCType comment: 'Utility methods for Lowtalk compiler IR types, represented as Symbols: #void #bool #i8 #u8 #i16 #u16 #i32 #u32 #i64 #u64 #ptr #f32 #f64.'!
 
 Object subclass: #LTCModule
-	instanceVariableNames: 'abi functions functionMap globals globalMap strings stringMap externSymbols weakExternSymbols primitiveTableGlobal primitiveCountGlobal profileData'
+	instanceVariableNames: 'abi functions functionMap globals globalMap strings stringMap literals literalMap externSymbols weakExternSymbols primitiveTableGlobal primitiveCountGlobal profileData globalLayout'
 	classVariableNames: ''
 	package: 'VM-LowtalkCompiler'!
 
-LTCModule comment: 'I am a whole-program Lowtalk compilation unit: functions, globals, deduplicated C string literals, and external symbol declarations.'!
+LTCModule comment: 'I am a whole-program Lowtalk compilation unit: functions, globals, deduplicated C string literals, deduplicated constant literals (float constants, SIMD masks), and external symbol declarations.'!
+
+Object subclass: #LTCLiteral
+	instanceVariableNames: 'name bytes alignment'
+	classVariableNames: ''
+	package: 'VM-LowtalkCompiler'!
+
+LTCLiteral comment: 'I am a read-only constant in the literal pool of an LTCModule, addressed by my local symbol L_.cst.<n>.'!
 
 Object subclass: #LTCGlobal
 	instanceVariableNames: 'name cType byteSize alignment isStatic isConst isZeroInit initData relocations'
@@ -70,6 +77,7 @@ fromCType: aCType
 		t size = 2 ifTrue: [^t isSigned ifTrue: [#i16] ifFalse: [#u16]].
 		t size = 4 ifTrue: [^t isSigned ifTrue: [#i32] ifFalse: [#u32]].
 		^t isSigned ifTrue: [#i64] ifFalse: [#u64]].
+	(t isKindOf: COpaqueType) ifTrue: [t name = '__m128i' ifTrue: [^#v128]].
 	"Opaque / struct fallback (passed by address)"
 	^#ptr
 ! !
@@ -94,6 +102,7 @@ is32BitOrLess: aType
 	^(self is64Bit: aType) not and: [aType ~~ #void]
 !
 byteSize: aType
+	aType == #v128 ifTrue: [^16].
 	(aType == #i64 or: [aType == #u64 or: [aType == #ptr or: [aType == #f64]]]) ifTrue: [^8].
 	(aType == #i32 or: [aType == #u32 or: [aType == #f32]]) ifTrue: [^4].
 	(aType == #i16 or: [aType == #u16]) ifTrue: [^2].
@@ -130,6 +139,8 @@ setABI: anABI
 	globalMap := Dictionary new.
 	strings := OrderedCollection new.
 	stringMap := Dictionary new.
+	literals := OrderedCollection new.
+	literalMap := Dictionary new.
 	externSymbols := Set new.
 	weakExternSymbols := Set new
 ! !
@@ -169,7 +180,29 @@ globalNamed: aString
 addGlobal: anLTCGlobal
 	globals add: anLTCGlobal.
 	globalMap at: anLTCGlobal name put: anLTCGlobal.
+	globalLayout := nil.
 	^anLTCGlobal
+!
+globalLayout
+	"IdentityDictionary: each global -> {isZeroInit. offset}: zero-initialized globals in one section (.bss), the others in another (.data), each at its alignment (8 to 64); scalars (up to 16 bytes) first, so that a function's globals tend to lie within a byte displacement of each other, then the rest, each group in declaration order."
+	| dataOff bssOff |
+	globalLayout notNil ifTrue: [^globalLayout].
+	globalLayout := IdentityDictionary new: globals size * 2.
+	dataOff := 0.
+	bssOff := 0.
+	((globals select: [:g | g byteSize <= 16]) , (globals reject: [:g | g byteSize <= 16])) do: [:g |
+		| align |
+		align := (g alignment max: 8) min: 64.
+		g isZeroInit
+			ifTrue: [
+				bssOff := (bssOff + align - 1) // align * align.
+				globalLayout at: g put: {true. bssOff}.
+				bssOff := bssOff + g byteSize]
+			ifFalse: [
+				dataOff := (dataOff + align - 1) // align * align.
+				globalLayout at: g put: {false. dataOff}.
+				dataOff := dataOff + g byteSize]].
+	^globalLayout
 !
 strings
 	^strings
@@ -179,6 +212,22 @@ internString: aString
 	^stringMap at: aString ifAbsentPut: [
 		strings add: aString.
 		strings size]
+!
+literals
+	"The LTCLiterals in the order interned."
+	^literals
+!
+internLiteral: aByteArray alignment: anInteger
+	"Answer the local symbol of a read-only constant with these bytes and alignment, shared with any equal one."
+	| key |
+	key := WriteStream on: String new.
+	key print: anInteger.
+	aByteArray do: [:b | key nextPut: Character space; print: b].
+	^literalMap at: key contents ifAbsentPut: [
+		| lit |
+		lit := LTCLiteral name: 'L_.cst.' , (literals size + 1) printString bytes: aByteArray copy alignment: anInteger.
+		literals add: lit.
+		lit name]
 !
 externSymbols
 	^externSymbols
@@ -197,6 +246,29 @@ isDefinedFunction: aCName
 !
 isDefinedGlobal: aCName
 	^globalMap includesKey: aCName
+! !
+
+!LTCLiteral class methodsFor: 'instance creation'!
+name: aString bytes: aByteArray alignment: anInteger
+	^self new setName: aString bytes: aByteArray alignment: anInteger
+! !
+
+!LTCLiteral methodsFor: 'initialization'!
+setName: aString bytes: aByteArray alignment: anInteger
+	name := aString.
+	bytes := aByteArray.
+	alignment := anInteger
+! !
+
+!LTCLiteral methodsFor: 'accessing'!
+name
+	^name
+!
+bytes
+	^bytes
+!
+alignment
+	^alignment
 ! !
 
 !LTCGlobal class methodsFor: 'instance creation'!

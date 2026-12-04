@@ -214,14 +214,14 @@ prepareFunction: aTCFunction
 				addr := self emit: #allocaAddr type: #ptr operands: #() aux: al.
 				self emit: #store type: #void operands: {addr. pInst} aux: 0]
 			ifFalse: [self writeVar: pName value: pInst in: entry]].
-	"In computed-goto dispatch functions, automatically pin up to 5 hottest dispatch-carried state locals (and the jump table base) to callee-saved GPRs x19..x24."
-	nextPinReg := 19.
+	"In computed-goto dispatch functions, automatically pin the hottest dispatch-carried state locals (and on ARM64 the jump table base) to callee-saved GPRs (abi pinRegisters)."
+	nextPinReg := 1.
 	jtDecl notNil ifTrue: [
 		pinnedNames := self selectPinnedLocalsForComputedGoto: aTCFunction addrTaken: addrTaken jumpTableDecl: jtDecl.
 		pinnedNames do: [:nm |
-			pinnedMap at: nm put: nextPinReg.
-			function pinnedVars at: nm put: nextPinReg.
-			function pinnedRegs add: nextPinReg.
+			pinnedMap at: nm put: (abi pinRegisters at: nextPinReg).
+			function pinnedVars at: nm put: (abi pinRegisters at: nextPinReg).
+			function pinnedRegs add: (abi pinRegisters at: nextPinReg).
 			nextPinReg := nextPinReg + 1]].
 	"Set up locals."
 	aTCFunction locals do: [:decl |
@@ -232,11 +232,12 @@ prepareFunction: aTCFunction
 			| targetBlocks jt |
 			targetBlocks := self parseOpsTableInitializer: decl initializer.
 			jt := function newJumpTable: targetBlocks.
-			jt pinnedReg: nextPinReg.
-			function pinnedRegs add: nextPinReg.
 			opsTableAddr := self emit: #jumpTableAddr type: #ptr operands: #() aux: jt.
-			self emit: #writePinned type: #void operands: {opsTableAddr} aux: nextPinReg.
-			nextPinReg := nextPinReg + 1]
+			abi pinsJumpTableBase ifTrue: [
+				jt pinnedReg: (abi pinRegisters at: nextPinReg).
+				function pinnedRegs add: (abi pinRegisters at: nextPinReg).
+				self emit: #writePinned type: #void operands: {opsTableAddr} aux: (abi pinRegisters at: nextPinReg).
+				nextPinReg := nextPinReg + 1]]
 		ifFalse: [
 			localCTypes at: nm put: ct.
 			localIRTypes at: nm put: (LTCType fromCType: ct).
@@ -393,8 +394,8 @@ collectAddressTakenIn: aNode into: aSet
 		^self]
 !
 selectPinnedLocalsForComputedGoto: aTCFunction addrTaken: addrTaken jumpTableDecl: jtDecl
-	"Select up to 5 non-address-taken 64-bit scalar locals that are most frequently live-in across computed-goto labels."
-	| cands liveIn refs written ranked |
+	"Select the non-address-taken 64-bit scalar locals that are most frequently live-in across computed-goto labels (as many as abi pinRegisters leaves)."
+	| cands liveIn refs written ranked max |
 	cands := Set new.
 	aTCFunction locals do: [:decl |
 		(decl ~~ jtDecl and: [(addrTaken includes: decl name) not]) ifTrue: [
@@ -415,7 +416,8 @@ selectPinnedLocalsForComputedGoto: aTCFunction addrTaken: addrTaken jumpTableDec
 		sa := ((liveIn at: a ifAbsent: [0]) * 4) + (refs at: a ifAbsent: [0]).
 		sb := ((liveIn at: b ifAbsent: [0]) * 4) + (refs at: b ifAbsent: [0]).
 		sa = sb ifTrue: [a < b] ifFalse: [sa > sb]].
-	^ranked size > 5 ifTrue: [(ranked copyFrom: 1 to: 5) asArray] ifFalse: [ranked asArray]
+	max := abi pinRegisters size - (abi pinsJumpTableBase ifTrue: [1] ifFalse: [0]).
+	^ranked size > max ifTrue: [(ranked copyFrom: 1 to: max) asArray] ifFalse: [ranked asArray]
 !
 analyzeDispatchStateIn: aNode candidates: cands written: written liveIn: liveIn refs: refs
 	aNode isNil ifTrue: [^self].
@@ -922,10 +924,11 @@ lowerRaw: aCRaw
 		self emit: #unreachable type: #void operands: #() aux: nil.
 		^self emitConstInt: 0 type: #i64].
 	txt = 'errno' ifTrue: [
-		"macOS: (*__error())"
-		| errPtr |
-		module noteExtern: '__error'.
-		errPtr := self emit: #call type: #ptr operands: #() aux: {'__error'. false. 0. #(). true. false}.
+		"macOS: (*__error()); glibc: (*__errno_location())"
+		| errPtr fnName |
+		fnName := abi isLinux ifTrue: ['__errno_location'] ifFalse: ['__error'].
+		module noteExtern: fnName.
+		errPtr := self emit: #call type: #ptr operands: #() aux: {fnName. false. 0. #(). true. false}.
 		^self emit: #load type: #i32 operands: {errPtr} aux: 0].
 	(txt beginsWith: 'sizeof(') ifTrue: [
 		| tName ct sz |
@@ -943,6 +946,7 @@ lowerRaw: aCRaw
 		^self emitConstInt: sz type: #u64].
 	"C macro constant"
 	val := abi macroValue: txt ifAbsent: [self error: 'unknown C macro: ' , txt].
+	val isString ifTrue: [^self emit: #stringAddr type: #ptr operands: #() aux: (module internString: val)].
 	^self emitConstInt: val type: irT
 !
 lvalueAddress: aCExpr
@@ -1410,6 +1414,26 @@ lowerBuiltinCall: name arguments: args returnType: retT
 		| x |
 		x := self convert: (self lowerExpr: args first) to: #u64.
 		^self emit: #ctz64 type: #i32 operands: {x} aux: nil].
+	"SSE2 (Sse2): __m128i values are #v128."
+	name = '_mm_set1_epi8' ifTrue: [
+		^self emit: #vsplat8 type: #v128 operands: {self convert: (self lowerExpr: args first) to: #i8} aux: nil].
+	name = '_mm_loadu_si128' ifTrue: [
+		^self emit: #load type: #v128 operands: {self lowerExpr: args first} aux: 0].
+	name = '_mm_cmpeq_epi8' ifTrue: [
+		^self emit: #vcmpeq8 type: #v128 operands: {self lowerExpr: (args at: 1). self lowerExpr: (args at: 2)} aux: nil].
+	name = '_mm_and_si128' ifTrue: [
+		^self emit: #vand type: #v128 operands: {self lowerExpr: (args at: 1). self lowerExpr: (args at: 2)} aux: nil].
+	name = '_mm_movemask_epi8' ifTrue: [
+		^self emit: #vmovemask8 type: #i32 operands: {self lowerExpr: args first} aux: nil].
+	name = '__builtin___clear_cache' ifTrue: [
+		"x86-64 keeps instruction caches coherent."
+		abi isX86_64 ifTrue: [^self emitConstInt: 0 type: #i32]].
+	name = 'CPU_COUNT' ifTrue: [
+		"glibc: __sched_cpucount(sizeof (cpu_set_t), set)"
+		module noteExtern: '__sched_cpucount'.
+		^self emit: #call type: #i32 operands: {self emitConstInt: (abi sizeOfType: (translator registry parse: 'cpu_set_t')) type: #u64. self lowerExpr: args first} aux: {'__sched_cpucount'. false. 2. #(#u64 #ptr). true. false}].
+	(name beginsWith: 'wl_') ifTrue: [
+		(self lowerWaylandRequest: name arguments: args) ifNotNil: [:res | ^res]].
 	name = '__sync_synchronize' ifTrue: [
 		^self emit: #memBarrier type: #void operands: #() aux: nil].
 	name = 'samaltak_cycles' ifTrue: [
@@ -1494,6 +1518,42 @@ lowerBuiltinCall: name arguments: args returnType: retT
 		module noteExtern: 'SSL_ctrl'.
 		^self emit: #call type: #i64 operands: {ssl. self emitConstInt: 55 type: #i32. self emitConstInt: 0 type: #i64. host} aux: {'SSL_ctrl'. false. 4. #(#ptr #i32 #i64 #ptr). true. false}].
 	^nil
+!
+lowerWaylandRequest: name arguments: args
+	"The static inline request wrappers of wayland-client-protocol.h, as their wl_proxy_marshal_flags calls; nil for other names."
+	| spec proxy version iface vals types |
+	spec := #(
+		('wl_surface_commit' 6 nil 0 0)
+		('wl_surface_set_input_region' 5 nil 0 1)
+		('wl_region_destroy' 0 nil 1 0)
+		('wl_compositor_create_region' 1 'wl_region_interface' 0 -1)
+		('wl_display_get_registry' 1 'wl_registry_interface' 0 -1)
+		('wl_display_sync' 0 'wl_callback_interface' 0 -1))
+			detect: [:e | e first = name] ifNone: [nil].
+	module noteExtern: 'wl_proxy_marshal_flags'.
+	proxy := self lowerExpr: args first.
+	name = 'wl_registry_bind' ifTrue: [
+		"wl_proxy_marshal_flags(registry, WL_REGISTRY_BIND, interface, version, 0, name, interface->name, version, NULL)"
+		| regName ifc ver |
+		regName := self convert: (self lowerExpr: (args at: 2)) to: #u32.
+		ifc := self lowerExpr: (args at: 3).
+		ver := self convert: (self lowerExpr: (args at: 4)) to: #u32.
+		^self emit: #call type: #ptr
+			operands: {proxy. self emitConstInt: 0 type: #u32. ifc. ver. self emitConstInt: 0 type: #u32. regName. self emit: #load type: #ptr operands: {ifc} aux: 0. ver. self emitConstInt: 0 type: #ptr}
+			aux: {'wl_proxy_marshal_flags'. true. 5. #(#ptr #u32 #ptr #u32 #u32 #u32 #ptr #u32 #ptr). true. false}].
+	spec isNil ifTrue: [^nil].
+	module noteExtern: 'wl_proxy_get_version'.
+	version := self emit: #call type: #u32 operands: {proxy} aux: {'wl_proxy_get_version'. false. 1. #(#ptr). true. false}.
+	iface := (spec at: 3) isNil
+		ifTrue: [self emitConstInt: 0 type: #ptr]
+		ifFalse: [
+			module noteExtern: (spec at: 3).
+			self emit: #globalAddr type: #ptr operands: #() aux: (spec at: 3)].
+	vals := OrderedCollection withAll: {proxy. self emitConstInt: (spec at: 2) type: #u32. iface. version. self emitConstInt: (spec at: 4) type: #u32}.
+	types := OrderedCollection withAll: #(#ptr #u32 #ptr #u32 #u32).
+	(spec at: 5) = 1 ifTrue: [vals add: (self lowerExpr: (args at: 2)). types add: #ptr].
+	(spec at: 5) = -1 ifTrue: [vals add: (self emitConstInt: 0 type: #ptr). types add: #ptr].
+	^self emit: #call type: #ptr operands: vals asArray aux: {'wl_proxy_marshal_flags'. true. 5. types asArray. true. false}
 !
 lowerDirectCall: calleeName arguments: argNodes returnType: retT noReturn: isNoRet
 	| definedFn ext isVar fixedCount expectedTypes vals argTypes callInst |
