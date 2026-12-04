@@ -1633,14 +1633,15 @@ applyKnownFactsIn: b knownConds: knownConds knownBools: knownBools knownConsts: 
 !LTCOptimizer methodsFor: 'LICM'!
 hoistLoopInvariants: fn
 	"Hoist safe loop-invariant pure instructions out of natural loops into a single dedicated preheader."
-	| loopBodies |
+	| loopBodies loopOrder |
 	fn blocks size > 8000 ifTrue: [^self].
 	loopBodies := IdentityDictionary new.
+	loopOrder := OrderedCollection new.
 	fn blocks do: [:tail |
 		tail successors do: [:hdr |
 			(hdr rpoIndex <= tail rpoIndex and: [hdr dominates: tail]) ifTrue: [
 				| body work |
-				body := loopBodies at: hdr ifAbsentPut: [IdentitySet with: hdr].
+				body := loopBodies at: hdr ifAbsentPut: [loopOrder add: hdr. IdentitySet with: hdr].
 				(body includes: tail) ifFalse: [
 					body add: tail.
 					work := OrderedCollection with: tail.
@@ -1651,14 +1652,16 @@ hoistLoopInvariants: fn
 							(body includes: p) ifFalse: [
 								body add: p.
 								work add: p]]]]]]].
-	loopBodies keysAndValuesDo: [:hdr :body |
-		| outsidePreds preheader loopHasCall writtenGlobals changed |
+	loopOrder do: [:hdr |
+		| body orderedBody outsidePreds preheader loopHasCall writtenGlobals changed |
+		body := loopBodies at: hdr.
 		outsidePreds := hdr predecessors reject: [:p | body includes: p].
 		(outsidePreds size = 1 and: [outsidePreds first successors size = 1]) ifTrue: [
 			preheader := outsidePreds first.
+			orderedBody := fn blocks select: [:b | body includes: b].
 			loopHasCall := false.
 			writtenGlobals := Set new.
-			body do: [:b |
+			orderedBody do: [:b |
 				b instructions do: [:inst |
 					inst replacement isNil ifTrue: [
 						| op |
@@ -1673,7 +1676,7 @@ hoistLoopInvariants: fn
 			changed := true.
 			[changed] whileTrue: [
 				changed := false.
-				body do: [:b |
+				orderedBody do: [:b |
 					| kept |
 					kept := OrderedCollection new: b instructions size.
 					b instructions do: [:inst |

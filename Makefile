@@ -56,6 +56,13 @@ vm-direct: image
 vm-direct-headless: image
 	$(VM) $(OUT)/samaltak.image --headless --eval "$(DIRECT_HEADLESS_EXPR)"
 
+# Bootstrap the native ARM64 VM from boot/bootvm.c + boot/seed.image without vm/gen/.
+vm-bootstrap:
+	OUT=$(OUT)/bootstrap boot/bootstrap.sh $(OUT)/samaltak-bootstrap
+
+vm-bootstrap-verify:
+	OUT=$(OUT)/bootstrap VERIFY=1 boot/bootstrap.sh $(OUT)/samaltak-bootstrap
+
 vm-direct-pgo: image
 	rm -rf $(OUT)/pgo
 	mkdir -p $(OUT)/pgo/prof
@@ -372,6 +379,6 @@ clean:
 	$(MAKE) -C vm clean
 	rm -rf build vm/build/ffi-test-exports vm/build/ffi-no-platform
 
-.PHONY: all vm vm-direct vm-direct-headless seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test video mindblown-video jit-video clean
+.PHONY: all vm vm-direct vm-direct-headless vm-bootstrap vm-bootstrap-verify seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test video mindblown-video jit-video clean
 
 .PHONY: test-ffi-bigint-owned test-ffi-gpu-paged test-ffi-headless test-ffi-no-platform test-ffi-display

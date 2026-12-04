@@ -592,8 +592,8 @@ sealAllBlocks
 	"Once the full CFG is built, seal all blocks and fill all incomplete phis."
 	function blocks do: [:b | b sealed: true].
 	function blocks do: [:b |
-		b incompletePhis keysAndValuesDo: [:varName :phi |
-			self addPhiOperands: varName type: phi type phi: phi in: b].
+		b incompletePhis keys asSortedCollection do: [:varName |
+			self addPhiOperands: varName type: (b incompletePhis at: varName) type phi: (b incompletePhis at: varName) in: b].
 		b incompletePhis removeAll].
 	"Resolve all forwarded operands and clean up any newly trivial phis."
 	self simplifyPhis

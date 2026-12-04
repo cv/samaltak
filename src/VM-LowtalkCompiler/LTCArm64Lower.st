@@ -1886,9 +1886,10 @@ lowerRet: inst
 !LTCArm64Lower methodsFor: 'phi destruction'!
 lowerPhis
 	"Convert all SSA phis into #parCopy instructions on predecessor edges, splitting critical edges when needed."
-	| edgeMap dstBestWeight deferredEdges |
+	| edgeMap edgeOrder dstBestWeight deferredEdges |
 	"Group phi copies by (predMB -> succMB) edge."
 	edgeMap := IdentityDictionary new.
+	edgeOrder := OrderedCollection new.
 	dstBestWeight := IdentityDictionary new.
 	irFn blocks do: [:irB |
 		irB phis notEmpty ifTrue: [
@@ -1898,43 +1899,48 @@ lowerPhis
 				| dstVR |
 				dstVR := self vregFor: phi.
 				1 to: phi aux size do: [:i |
-					| predIR predMB srcIR |
+					| predIR predMB srcIR succDict pairs |
 					predIR := phi aux at: i.
 					predMB := blockMap at: predIR.
 					srcIR := (phi operands at: i) resolve.
-					(edgeMap at: predMB ifAbsentPut: [IdentityDictionary new])
-						at: succMB
-						ifAbsentPut: [OrderedCollection new].
-					((edgeMap at: predMB) at: succMB) add: {dstVR. srcIR}]]]].
-	edgeMap isEmpty ifTrue: [^self].
+					succDict := edgeMap at: predMB ifAbsentPut: [IdentityDictionary new].
+					pairs := succDict at: succMB ifAbsentPut: [
+						| oc |
+						oc := OrderedCollection new.
+						edgeOrder add: {predMB. succMB. oc}.
+						oc].
+					pairs add: {dstVR. srcIR}]]]].
+	edgeOrder isEmpty ifTrue: [^self].
 	deferredEdges := OrderedCollection new.
 	mFn rebuildCFGEdges.
-	edgeMap keysAndValuesDo: [:predMB :succDict |
-		succDict keysAndValuesDo: [:succMB :pairs |
-			| targetMB defs uses savedTerm edgeW |
-			targetMB := predMB successors size > 1
-				ifTrue: [self splitEdgeFrom: predMB to: succMB deferred: deferredEdges]
-				ifFalse: [predMB].
-			curMBlock := targetMB.
-			edgeW := targetMB execCount ifNil: [predMB execCount ifNil: [1]].
-			"Materialize any constant phi inputs right before the terminator of targetMB."
-			defs := OrderedCollection new: pairs size.
-			uses := OrderedCollection new: pairs size.
-			"Temporarily detach trailing branch(es) from targetMB while inserting const loads & parCopy."
-			savedTerm := self detachTerminatorFrom: targetMB.
-			pairs do: [:pair |
-				| dstVR srcIR srcVR |
-				dstVR := pair at: 1.
-				srcIR := pair at: 2.
-				srcVR := self ensureValue: srcIR.
-				srcVR hint isNil ifTrue: [srcVR hint: dstVR].
-				(srcIR isConstantInt not and: [srcVR ~~ dstVR and: [edgeW > (dstBestWeight at: dstVR ifAbsent: [-1])]]) ifTrue: [
-					dstBestWeight at: dstVR put: edgeW.
-					dstVR hint: srcVR].
-				defs add: dstVR.
-				uses add: srcVR].
-			self emit: #parCopy defs: defs asArray uses: uses asArray imm: nil aux: nil.
-			savedTerm do: [:ti | targetMB addInst: ti]]].
+	edgeOrder do: [:entry |
+		| predMB succMB pairs targetMB defs uses savedTerm edgeW |
+		predMB := entry at: 1.
+		succMB := entry at: 2.
+		pairs := entry at: 3.
+		targetMB := predMB successors size > 1
+			ifTrue: [self splitEdgeFrom: predMB to: succMB deferred: deferredEdges]
+			ifFalse: [predMB].
+		curMBlock := targetMB.
+		edgeW := targetMB execCount ifNil: [predMB execCount ifNil: [1]].
+		"Materialize any constant phi inputs right before the terminator of targetMB."
+		defs := OrderedCollection new: pairs size.
+		uses := OrderedCollection new: pairs size.
+		"Temporarily detach trailing branch(es) from targetMB while inserting const loads & parCopy."
+		savedTerm := self detachTerminatorFrom: targetMB.
+		pairs do: [:pair |
+			| dstVR srcIR srcVR |
+			dstVR := pair at: 1.
+			srcIR := pair at: 2.
+			srcVR := self ensureValue: srcIR.
+			srcVR hint isNil ifTrue: [srcVR hint: dstVR].
+			(srcIR isConstantInt not and: [srcVR ~~ dstVR and: [edgeW > (dstBestWeight at: dstVR ifAbsent: [-1])]]) ifTrue: [
+				dstBestWeight at: dstVR put: edgeW.
+				dstVR hint: srcVR].
+			defs add: dstVR.
+			uses add: srcVR].
+		self emit: #parCopy defs: defs asArray uses: uses asArray imm: nil aux: nil.
+		savedTerm do: [:ti | targetMB addInst: ti]].
 	deferredEdges notEmpty ifTrue: [
 		self placeSplitEdgeBlocks: deferredEdges]
 !
