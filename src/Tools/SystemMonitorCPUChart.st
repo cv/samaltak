@@ -14,6 +14,14 @@ rescale: always
 paintKey
 	^self data named copy
 !
+paintKeyMatches: cachedKey
+	| named |
+	cachedKey isNil ifTrue: [^false].
+	named := self data named.
+	cachedKey size = named size ifFalse: [^false].
+	1 to: named size do: [:i | (cachedKey at: i) == (named at: i) ifFalse: [^false]].
+	^true
+!
 paintColumn: x index: k from: t0 to: t1
 	| named shares other weight h y row shades s0 |
 	named := self data named.

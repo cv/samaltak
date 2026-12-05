@@ -1,5 +1,5 @@
 Object subclass: #Layer
-	instanceVariableNames: 'surface contentList chromeList renderedContent renderedChrome pixelExtent offset scale opacity animations needsRender clearColor chromeKey renderedExtent waitingSince'
+	instanceVariableNames: 'surface contentList chromeList renderedContent renderedChrome renderingContent pixelExtent offset scale opacity animations needsRender clearColor chromeKey renderedExtent waitingSince'
 	classVariableNames: ''
 	package: 'UI-Windows'!
 
@@ -28,6 +28,9 @@ contentList: aDisplayList
 	"Publish a new frozen DisplayList (any Process)."
 	contentList := aDisplayList.
 	needsRender := true
+!
+renderingContent
+	^renderingContent
 !
 chromeList
 	^chromeList
@@ -145,7 +148,9 @@ renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandB
 	pixels := (aPoint x * aNumber) ceiling @ (aPoint y * aNumber) ceiling.
 	self ensureSurface: pixels scale: aNumber.
 	list := contentList ifNil: [(Canvas extent: aPoint scale: aNumber) displayList].
-	aRenderer render: list into: surface texture clear: (clearColor ifNil: [Color paper]) commandBuffer: aCommandBuffer.
+	renderingContent := list.
+	[aRenderer render: list into: surface texture clear: (clearColor ifNil: [Color paper]) commandBuffer: aCommandBuffer]
+		ensure: [renderingContent := nil].
 	chromeList isNil ifFalse: [
 		aRenderer render: chromeList into: surface texture clear: nil commandBuffer: aCommandBuffer].
 	pixelExtent := pixels.

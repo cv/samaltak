@@ -58,13 +58,13 @@ rowOf: aValue
 	"The bitmap row (0 = top) of aValue on my scale."
 	| h |
 	h := self plotRows.
-	^h - ((aValue / yMax * h) rounded min: h)
+	^h - ((aValue asFloat / yMax * h) rounded min: h)
 ! !
 
 !SystemMonitorChart methodsFor: 'painting'!
 bringUpToDate: deviceScale
 	"Paint the columns that are new since the last time (all of them when the geometry or the scale changed)."
-	| r w h data newKey first |
+	| r w h data theme full first |
 	data := self data.
 	(data isNil or: [data isEmpty]) ifTrue: [^false].
 	r := self plotRect.
@@ -75,15 +75,26 @@ bringUpToDate: deviceScale
 		form := ProfilerStripForm width: w height: h.
 		tops := Array new: w.
 		painted := nil].
-	q := monitor span / w.
+	q := monitor span asFloat / w.
 	(self rescale: painted isNil) ifTrue: [painted := nil].
-	newKey := Array with: q with: scale with: self paintKey with: self colors.
-	key = newKey ifFalse: [key := newKey. painted := nil. colors := newKey last].
+	theme := self theme.
+	(painted notNil and: [key notNil
+		and: [(key at: 1) = q
+		and: [(key at: 2) = scale
+		and: [(key at: 3) = yMax
+		and: [(key at: 4) == theme
+		and: [self paintKeyMatches: (key at: 5)]]]]]]) ifFalse: [
+			key := Array with: q with: scale with: yMax with: theme with: self paintKey.
+			colors := self colors.
+			painted := nil].
 	right := (data last time / q) floor.
-	first := painted isNil ifTrue: [right - w + 1] ifFalse: [painted max: right - w + 1].
+	full := painted isNil or: [right < painted or: [right - painted + 2 >= w]].
+	first := full ifTrue: [right - w + 1] ifFalse: [painted].
 	first to: right do: [:k | self paintColumn: k \\ w index: k from: k * q to: k + 1 * q].
 	painted := right.
-	form changed.
+	full
+		ifTrue: [form changed]
+		ifFalse: [form changedColumnsFrom: first - 1 to: right].
 	^true
 !
 rescale: always
@@ -119,15 +130,15 @@ gridStep
 	| p |
 	p := 1.
 	[p * 10 <= yMax] whileTrue: [p := p * 10].
-	#(5 2.5 2 1 0.5 0.25 0.2) do: [:m | yMax / (m * p) >= 3 ifTrue: [^m * p]].
-	^p / 10
+	#(5.0 2.5 2.0 1.0 0.5 0.25 0.2) do: [:m | yMax / (m * p) >= 3 ifTrue: [^m * p = (m * p) rounded ifTrue: [(m * p) rounded] ifFalse: [m * p]]].
+	^p / 10.0
 !
 gridRows
 	| rows step v |
 	rows := OrderedCollection new.
 	step := self gridStep.
 	v := step.
-	[v < (yMax - (step / 4))] whileTrue: [rows add: (self rowOf: v). v := v + step].
+	[v < (yMax - (step * 0.25))] whileTrue: [rows add: (self rowOf: v). v := v + step].
 	^rows
 !
 fill: x from: r0 to: r1 pixel: v
@@ -183,6 +194,9 @@ paintKey
 	"What else my pixels depend on."
 	^nil
 !
+paintKeyMatches: cachedKey
+	^true
+!
 scaleNeedOf: aSample
 	^0
 !
@@ -203,7 +217,7 @@ drawSelfOn: aCanvas
 	r := self plotRect.
 	(monitor notNil and: [self bringUpToDate: aCanvas scale]) ifTrue: [
 		w := form width.
-		s := scale.
+		s := scale asFloat.
 		x0 := right + 1 \\ w.
 		wl := w - x0.
 		aCanvas image: form from: (x0 @ 0 corner: w @ form height) in: (r left @ r top extent: (wl / s) @ (form height / s)).
@@ -226,12 +240,13 @@ labelY: aString at: y on: aCanvas
 !
 drawGridLabelsOn: aCanvas format: aBlock
 	"Label the grid lines and the top of the scale."
-	| r step v |
+	| r step v s |
 	r := self plotRect.
 	step := self gridStep.
+	s := scale asFloat.
 	v := step.
-	[v <= (yMax + (step / 4))] whileTrue: [
-		self labelY: (aBlock value: v) at: r top + ((self rowOf: v) / scale) on: aCanvas.
+	[v <= (yMax + (step * 0.25))] whileTrue: [
+		self labelY: (aBlock value: v) at: r top + ((self rowOf: v) / s) on: aCanvas.
 		v := v + step]
 ! !
 

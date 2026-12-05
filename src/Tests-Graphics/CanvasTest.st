@@ -181,6 +181,41 @@ testScratchBufferCanBeReusedAfterConsumption
 	canvas append: segment dx: 0 dy: 0.
 	self assert: (((canvas displayList) quadAt: 1) at: #rect) equals: (Rectangle left: 0 right: 2 top: 0 bottom: 2)
 !
+testIncrementalRecordKeepsUnchangedReplayedBuffer
+	| kept keptStorage storage outer inner |
+	kept := canvas record: [
+		1 to: 10 do: [:i | canvas fillRect: (i * 4 @ 0 extent: 2 @ 2) color: Color black]].
+	keptStorage := kept vertices.
+	storage := ByteArray new: 4096.
+	canvas := Canvas extent: 200 @ 100 scale: 2 buffer: storage.
+	outer := canvas record: [
+		self assert: (canvas replay: kept).
+		inner := canvas record: [canvas fillRect: (0 @ 10 extent: 2 @ 2) color: Color black]].
+	self assert: outer quadCount equals: 11.
+	self assert: kept vertices identicalTo: keptStorage.
+	self assert: inner vertices ~~ storage.
+	self assert: inner vertices size equals: inner vertexCount * 40.
+	self assert: kept vertices ~~ inner vertices
+!
+testReusedDirtyScratchBufferWritesEveryVertexByte
+	| storage fresh dirty form |
+	form := Form width: 2 height: 2.
+	storage := ByteArray new: 4096.
+	1 to: storage size do: [:i | storage at: i put: 16rA5].
+	fresh := Canvas extent: 200 @ 100 scale: 2.
+	dirty := Canvas extent: 200 @ 100 scale: 2 buffer: storage.
+	{fresh. dirty} do: [:c |
+		c fillRect: (0 @ 0 extent: 10 @ 10) color: Color black.
+		c pattern: #halftone in: (12 @ 0 extent: 8 @ 8) color: Color ink.
+		c line: 0 @ 20 to: 20 @ 35 color: Color black width: 2.
+		c image: form in: (25 @ 0 extent: 4 @ 4).
+		c drawString: 'Hi' at: 0 @ 40 font: Font ui color: Color black].
+	fresh := fresh displayList.
+	dirty := dirty displayList.
+	self assert: (dirty firstDifferenceFrom: fresh) isNil.
+	self assert: (dirty vertices copyFrom: 1 to: dirty vertexCount * 40)
+		equals: (fresh vertices copyFrom: 1 to: fresh vertexCount * 40)
+!
 testRecordCutShortLeavesItsDrawingToTheOuterSegment
 	| outer list |
 	outer := canvas record: [

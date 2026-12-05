@@ -75,7 +75,11 @@ vertices: aByteArray offset: byteIndex
 !
 compactVertices
 	"Pack the distinct leaves into one exact-sized buffer, without changing batches or moves."
-	| leaves seen visit size buffers capacity packed offset |
+	^self compactVerticesOf: nil
+!
+compactVerticesOf: aByteArrayOrNil
+	"Pack leaves whose buffer is aByteArrayOrNil (or whose buffer is more than half unused, or all leaves when aByteArrayOrNil is nil) into one exact-sized buffer, without changing batches or moves."
+	| leaves seen visit size buffers capacity liveByBuffer toPack |
 	leaves := OrderedCollection new.
 	seen := IdentitySet new.
 	visit := [:segment |
@@ -86,11 +90,30 @@ compactVertices
 					leaves add: segment]]
 			ifFalse: [segment partsDo: [:part :x :y | visit value: part]]].
 	visit value: self.
-	size := leaves inject: 0 into: [:sum :leaf | sum + (leaf vertexCount * 40)].
-	buffers := IdentitySet new.
-	leaves do: [:leaf | buffers add: leaf vertices].
-	capacity := buffers inject: 0 into: [:sum :buffer | sum + buffer size].
-	capacity <= size ifTrue: [^self].
+	aByteArrayOrNil isNil ifTrue: [
+		size := leaves inject: 0 into: [:sum :leaf | sum + (leaf vertexCount * 40)].
+		buffers := IdentitySet new.
+		leaves do: [:leaf | buffers add: leaf vertices].
+		capacity := buffers inject: 0 into: [:sum :buffer | sum + buffer size].
+		capacity <= size ifTrue: [^self].
+		^self packLeaves: leaves size: size].
+	liveByBuffer := IdentityDictionary new.
+	leaves do: [:leaf | | buf |
+		buf := leaf vertices.
+		liveByBuffer at: buf put: (liveByBuffer at: buf ifAbsent: [0]) + (leaf vertexCount * 40)].
+	toPack := OrderedCollection new.
+	size := 0.
+	leaves do: [:leaf | | buf live |
+		buf := leaf vertices.
+		live := liveByBuffer at: buf.
+		(buf == aByteArrayOrNil or: [live * 2 < buf size]) ifTrue: [
+			toPack add: leaf.
+			size := size + (leaf vertexCount * 40)]].
+	toPack isEmpty ifTrue: [^self].
+	self packLeaves: toPack size: size
+!
+packLeaves: leaves size: size
+	| packed offset |
 	packed := ByteArray new: size.
 	offset := 0.
 	leaves do: [:leaf | | count |

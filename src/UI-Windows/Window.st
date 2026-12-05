@@ -1,5 +1,5 @@
 Object subclass: #Window
-	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick'
+	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick canvasBuffers'
 	classVariableNames: 'ErrorHandler'
 	package: 'UI-Windows'!
 
@@ -329,6 +329,7 @@ close
 	self removeFromWorld.
 	closeActions do: [:each | [each cull: self] on: Error do: [:e | e return: nil]].
 	state := #closed.
+	canvasBuffers := nil.
 	p := process.
 	(p isNil or: [p isTerminated]) ifFalse: [p terminate]
 !
@@ -496,20 +497,44 @@ stepAnimationsAt: ms
 	invalid := true
 !
 redraw
-	"Draw my content into a fresh Canvas and publish its DisplayList."
-	| full |
+	"Draw my content into a Canvas (reusing an idle scratch buffer) and publish its DisplayList."
+	| full slot list |
 	invalid := false.
 	world isNil ifTrue: [^self].
 	full := fullRedraw.
 	fullRedraw := false.
-	layer contentList: (self contentDisplayListFresh: full).
+	slot := self freeCanvasBufferSlot.
+	list := self contentDisplayListFresh: full buffer: (canvasBuffers at: slot).
+	canvasBuffers at: slot put: list vertices.
+	layer contentList: list.
 	self changed
 !
+freeCanvasBufferSlot
+	| busy1 busy2 need |
+	canvasBuffers isNil ifTrue: [canvasBuffers := Array new: 3].
+	busy1 := layer contentList ifNotNil: [:l | l vertices].
+	busy2 := layer renderingContent ifNotNil: [:l | l vertices].
+	need := layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 4096].
+	1 to: canvasBuffers size do: [:i | | buf |
+		buf := canvasBuffers at: i.
+		(buf ~~ busy1 and: [buf ~~ busy2]) ifTrue: [
+			(buf isNil or: [buf size < need]) ifTrue: [
+				canvasBuffers at: i put: (ByteArray new: (need max: 32768))].
+			^i]].
+	^1
+!
 contentDisplayListFresh: aBoolean
+	"Draw my content (all anew if aBoolean, else replaying the views that did not change) and answer an independently owned DisplayList. My Process."
+	^self contentDisplayListFresh: aBoolean buffer: nil
+!
+contentDisplayListFresh: aBoolean buffer: aByteArrayOrNil
 	"Draw my content (all anew if aBoolean, else replaying the views that did not change) and answer the DisplayList. My Process."
 	| canvas rect |
-	canvas := Canvas extent: bounds extent scale: world displayScale
-		capacity: (layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 32768]).
+	canvas := aByteArrayOrNil isNil
+		ifTrue: [
+			Canvas extent: bounds extent scale: world displayScale
+				capacity: (layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 4096])]
+		ifFalse: [Canvas extent: bounds extent scale: world displayScale buffer: aByteArrayOrNil].
 	(collapsed or: [content isNil]) ifFalse: [
 		rect := self contentRectInWindow.
 		canvas clip: rect during: [

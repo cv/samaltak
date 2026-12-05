@@ -134,6 +134,24 @@ testUsesLittleCPU
 	self assert: monitor ticks - n0 >= 25 description: (monitor ticks - n0) printString, ' samples in 3 s'.
 	self runsOnTheDefaultJit ifTrue: [
 		self assert: cpu < 2.0 description: 'the System Monitor used ', (cpu printShowingDecimalPlaces: 2), '% CPU']
+!
+testIdleAllocatesLittleAndDoesNotGrowOldSpace
+	"With nothing else running, the System Monitor's 10 Hz chart refreshes must not churn old space or trigger full GCs."
+	| t0 c0 t1 c1 allocMBPerSec oldDeltaMB fullGCs |
+	crunch terminate.
+	(Delay forMilliseconds: 300) wait.
+	Smalltalk vm garbageCollect.
+	t0 := Time microsecondClockValue.
+	c0 := Smalltalk vm statistics counters.
+	(Delay forMilliseconds: 2000) wait.
+	t1 := Time microsecondClockValue.
+	c1 := Smalltalk vm statistics counters.
+	allocMBPerSec := ((c1 at: 8) - (c0 at: 8)) * 1000000.0 / (t1 - t0) / 1048576.0.
+	oldDeltaMB := ((c1 at: 5) - (c0 at: 5)) / 1048576.0.
+	fullGCs := (c1 at: 2) - (c0 at: 2).
+	self assert: fullGCs = 0 description: fullGCs printString, ' full GCs while idle'.
+	self assert: oldDeltaMB < 4.0 description: 'old space grew by ', (oldDeltaMB printShowingDecimalPlaces: 2), ' MB while idle'.
+	self assert: allocMBPerSec < 8.0 description: 'allocated ', (allocMBPerSec printShowingDecimalPlaces: 2), ' MB/s while idle'
 ! !
 
 !SystemMonitorTest methodsFor: 'support'!
