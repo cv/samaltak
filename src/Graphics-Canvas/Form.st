@@ -128,13 +128,37 @@ textureOn: aDevice
 	(uploadedGeneration = generation and: [uploadedVersion = v and: [d isNil]]) ifTrue: [^texture].
 	(uploadedGeneration = generation and: [d notNil and: [d ~~ #all]])
 		ifTrue: [
-			[self uploadDirtyColumns: d to: texture]
-				ifCurtailed: [dirty := #all]]
+			uploadedGeneration := nil.
+			self uploadDirtyColumns: d to: texture.
+			uploadedGeneration := generation]
 		ifFalse: [
-			texture upload: bits.
+			self uploadAllTo: texture.
 			uploadedGeneration := generation].
 	uploadedVersion := v.
 	^texture
+!
+uploadAllTo: aTexture
+	| rowBytes bandRows bandBytes y rows |
+	(width <= 0 or: [height <= 0]) ifTrue: [^self].
+	rowBytes := width * 4.
+	rowBytes * height <= 262144 ifTrue: [^aTexture upload: bits].
+	bandRows := (262144 // rowBytes) max: 1.
+	bandBytes := ByteArray new: (bandRows min: height) * rowBytes.
+	y := 0.
+	[y < height] whileTrue: [
+		rows := (height - y) min: bandRows.
+		self copyRowsFrom: y count: rows into: bandBytes.
+		aTexture upload: bandBytes x: 0 y: y width: width height: rows bytesPerRow: rowBytes.
+		y := y + rows]
+!
+copyRowsFrom: startRow count: rowCount into: aByteArray
+	| src dst n |
+	src := startRow * width + 1.
+	n := rowCount * width.
+	dst := 1.
+	0 to: n - 1 do: [:i |
+		aByteArray uint32At: dst put: (bits at: src + i).
+		dst := dst + 4]
 !
 uploadDirtyColumns: encoded to: aTexture
 	| x0 x1 |

@@ -85,6 +85,9 @@ removeFirst
 	obj := array at: firstIndex.
 	array at: firstIndex put: nil.
 	firstIndex := firstIndex + 1.
+	firstIndex > lastIndex ifTrue: [
+		firstIndex := array size // 3 max: 1.
+		lastIndex := firstIndex - 1].
 	^obj
 !
 removeLast
@@ -93,6 +96,9 @@ removeLast
 	obj := array at: lastIndex.
 	array at: lastIndex put: nil.
 	lastIndex := lastIndex - 1.
+	firstIndex > lastIndex ifTrue: [
+		firstIndex := array size // 3 max: 1.
+		lastIndex := firstIndex - 1].
 	^obj
 !
 removeFirst: n
@@ -127,6 +133,12 @@ remove: oldObject ifAbsent: aBlock
 !
 removeAll
 	self setCapacity: 10
+!
+reset
+	"Empty the receiver without allocating a new backing array."
+	firstIndex to: lastIndex do: [:i | array at: i put: nil].
+	firstIndex := array size // 3 max: 1.
+	lastIndex := firstIndex - 1
 !
 removeAllSuchThat: aBlock
 	| n |

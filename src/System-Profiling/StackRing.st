@@ -243,7 +243,7 @@ slotOfProcess: aProcess
 	cap := processes size.
 	h := aProcess identityHash \\ cap + 1.
 	stale := 0.
-	cap timesRepeat: [
+	1 to: cap do: [:i |
 		q := processes at: h.
 		q == aProcess ifTrue: [processUses at: h put: count. ^h].
 		q isNil ifTrue: [

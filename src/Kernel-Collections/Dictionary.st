@@ -15,6 +15,12 @@ at: key ifAbsent: aBlock
 	assoc isNil ifTrue: [^aBlock value].
 	^assoc value
 !
+atOrNil: key
+	| assoc |
+	assoc := array at: (self scanFor: key).
+	assoc isNil ifTrue: [^nil].
+	^assoc value
+!
 at: key put: anObject
 	| index assoc |
 	index := self scanFor: key.

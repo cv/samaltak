@@ -45,6 +45,9 @@ isBusy
 chromeKey
 	^bounds extent
 !
+chromeMatches: aKey
+	^aKey notNil and: [aKey x = bounds width and: [aKey y = bounds height]]
+!
 drawChromeOn: aCanvas
 !
 chromeDisplayListScale: aNumber

@@ -29,6 +29,12 @@ allProcesses
 	"Answer every process that has not terminated."
 	^Process allLive
 !
+allProcessesDo: aBlock
+	Process allLiveDo: aBlock
+!
+liveProcessesInto: anArray
+	^Process liveProcessesInto: anArray
+!
 preemptedProcess
 	"Answer the process most recently preempted by a higher-priority one."
 	<primitive: 'processorLastPreempted'>

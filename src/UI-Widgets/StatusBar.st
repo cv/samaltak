@@ -27,6 +27,7 @@ clear
 	self invalidate
 !
 text: aStringOrBlock
+	(items size = 1 and: [(items first at: 2) == #text and: [(items first at: 3) == false and: [(items first at: 1) = aStringOrBlock]]]) ifTrue: [^self].
 	items := OrderedCollection new.
 	self add: aStringOrBlock style: #text
 !

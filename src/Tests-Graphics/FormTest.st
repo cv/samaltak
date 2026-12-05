@@ -142,4 +142,20 @@ testNonAdjacentOrFullDirtyFallsBackToFullUpload
 	self assert: texture uploads size equals: 2.
 	self assert: texture uploads last first equals: #full.
 	self assertPixelsMatch
+!
+testLargeFormFullUploadUsesBoundedBands
+	| large tex |
+	large := Form width: 256 height: 300.
+	0 to: 299 do: [:y |
+		0 to: 255 do: [:x | large bits at: y * 256 + x + 1 put: 16rFF000000 + (y * 256) + x]].
+	large changed.
+	tex := FormTestTexture new.
+	large textureOn: tex.
+	self assert: tex uploads size > 1.
+	tex uploads do: [:u |
+		self assert: (u at: 1) equals: #partial.
+		self assert: (u at: 2) size <= 262144].
+	self assert: (tex pixelValueAt: 0 @ 0) equals: (large pixelValueAt: 0 @ 0).
+	self assert: (tex pixelValueAt: 123 @ 255) equals: (large pixelValueAt: 123 @ 255).
+	self assert: (tex pixelValueAt: 255 @ 299) equals: (large pixelValueAt: 255 @ 299)
 ! !

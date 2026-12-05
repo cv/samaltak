@@ -1,5 +1,5 @@
 Object subclass: #Canvas
-	instanceVariableNames: 'bytes next extent scale originX originY clipLeft clipTop clipRight clipBottom scissor opacity batches batch texture building fresh'
+	instanceVariableNames: 'bytes next extent scale originX originY clipLeft clipTop clipRight clipBottom scissor opacity batches batch texture building fresh batchPool batchPoolUsed batchesArray'
 	classVariableNames: 'GlyphGeneration ReplaysSegments'
 	package: 'Graphics-Canvas'!
 
@@ -37,6 +37,28 @@ setExtent: aPoint scale: aNumber buffer: aByteArray
 	batch := DisplayBatch texture: nil scissor: nil first: 0.
 	building := OrderedCollection new.
 	fresh := false
+!
+resetForExtent: aPoint scale: aNumber buffer: aByteArray
+	"Reuse this Canvas with aByteArray as its scratch vertex storage (only for transient DisplayLists consumed immediately)."
+	extent := aPoint.
+	scale := aNumber.
+	bytes := aByteArray.
+	next := 1.
+	originX := 0.
+	originY := 0.
+	clipLeft := 0.
+	clipTop := 0.
+	clipRight := (aPoint x * aNumber) ceiling.
+	clipBottom := (aPoint y * aNumber) ceiling.
+	scissor := nil.
+	opacity := 1.
+	batches isNil ifTrue: [batches := OrderedCollection new] ifFalse: [batches reset].
+	batchPool isNil ifTrue: [batchPool := OrderedCollection new: 16].
+	batchPoolUsed := 0.
+	texture := nil.
+	batch := self newBatchTexture: nil scissor: nil first: 0 dx: 0 dy: 0.
+	building isNil ifTrue: [building := OrderedCollection new] ifFalse: [building reset].
+	fresh := false
 ! !
 
 !Canvas methodsFor: 'private'!
@@ -73,6 +95,9 @@ opacity
 !
 vertexCount
 	^next - 1 // 40
+!
+nextByteOffset
+	^next
 ! !
 
 !Canvas methodsFor: 'drawing'!
@@ -105,11 +130,9 @@ strokeRect: aRectangle color: aColor width: lineWidth
 !
 line: startPoint to: endPoint color: aColor width: lineWidth
 	"Horizontal and vertical lines cover the pixels to the right of / below the line from startPoint to endPoint (so line: 0@10 to: 100@10 width: 1 fills the row of points 10..11); other lines are antialiased quads centered on the line."
-	| x0 y0 x1 y1 |
-	x0 := startPoint x.
-	y0 := startPoint y.
-	x1 := endPoint x.
-	y1 := endPoint y.
+	self lineX0: startPoint x y0: startPoint y x1: endPoint x y1: endPoint y color: aColor width: lineWidth
+!
+lineX0: x0 y0: y0 x1: x1 y1: y1 color: aColor width: lineWidth
 	y0 = y1 ifTrue: [^self fillLeft: (x0 min: x1) top: y0 right: (x0 max: x1) bottom: y0 + lineWidth color: aColor].
 	x0 = x1 ifTrue: [^self fillLeft: x0 top: (y0 min: y1) right: x0 + lineWidth bottom: (y0 max: y1) color: aColor].
 	self antialiasedLineX0: x0 + originX * scale y0: y0 + originY * scale x1: x1 + originX * scale y1: y1 + originY * scale
@@ -120,6 +143,9 @@ pattern: aSymbol in: aRectangle
 !
 pattern: aSymbol in: aRectangle color: aColor
 	"Fill aRectangle with a procedural pattern, computed per device pixel from the rectangle's top-left: #halftone (the Blue Book desk: a 1-point dot in every 2×2-point cell), #stripes (1-point horizontal lines, 1 point apart: focused title bars), #verticalStripes, #diagonalStripes (4-point bands at 45 degrees: busy bars), #checkerboard."
+	self pattern: aSymbol left: aRectangle left top: aRectangle top right: aRectangle right bottom: aRectangle bottom color: aColor
+!
+pattern: aSymbol left: left top: top right: right bottom: bottom color: aColor
 	| cell mode variant |
 	cell := scale.
 	mode := DisplayList modeStripes.
@@ -128,14 +154,17 @@ pattern: aSymbol in: aRectangle color: aColor
 	aSymbol == #checkerboard ifTrue: [mode := DisplayList modeHalftone. variant := 1].
 	aSymbol == #verticalStripes ifTrue: [variant := 1].
 	aSymbol == #diagonalStripes ifTrue: [variant := 2. cell := 4 * scale].
-	self pattern: mode variant: variant cell: cell in: aRectangle color: aColor
+	self pattern: mode variant: variant cell: cell left: left top: top right: right bottom: bottom color: aColor
 !
 pattern: mode variant: variant cell: cell in: aRectangle color: aColor
+	self pattern: mode variant: variant cell: cell left: aRectangle left top: aRectangle top right: aRectangle right bottom: aRectangle bottom color: aColor
+!
+pattern: mode variant: variant cell: cell left: left top: top right: right bottom: bottom color: aColor
 	| x0 y0 x1 y1 |
-	x0 := self deviceX: aRectangle left.
-	x1 := self deviceX: aRectangle right.
-	y0 := self deviceY: aRectangle top.
-	y1 := self deviceY: aRectangle bottom.
+	x0 := self deviceX: left.
+	x1 := self deviceX: right.
+	y0 := self deviceY: top.
+	y1 := self deviceY: bottom.
 	(x1 <= clipLeft or: [x0 >= clipRight or: [y1 <= clipTop or: [y0 >= clipBottom]]]) ifTrue: [^self].
 	(x1 <= x0 or: [y1 <= y0]) ifTrue: [^self].
 	self quadX0: x0 y0: y0 x1: x1 y1: y1 color: (self pack: aColor)
@@ -143,15 +172,20 @@ pattern: mode variant: variant cell: cell in: aRectangle color: aColor
 !
 image: anImage in: aRectangle
 	"Draw anImage (a Form or a Surface) scaled into aRectangle."
-	self image: anImage from: (0 @ 0 extent: anImage width @ anImage height) in: aRectangle
+	self image: anImage fromLeft: 0 top: 0 right: anImage width bottom: anImage height
+		left: aRectangle left top: aRectangle top right: aRectangle right bottom: aRectangle bottom
 !
 image: anImage from: sourceRect in: aRectangle
 	"Draw the part sourceRect (pixels of anImage) scaled into aRectangle (points)."
+	self image: anImage fromLeft: sourceRect left top: sourceRect top right: sourceRect right bottom: sourceRect bottom
+		left: aRectangle left top: aRectangle top right: aRectangle right bottom: aRectangle bottom
+!
+image: anImage fromLeft: u0 top: v0 right: u1 bottom: v1 left: left top: top right: right bottom: bottom
 	| x0 y0 x1 y1 p |
-	x0 := self deviceX: aRectangle left.
-	x1 := self deviceX: aRectangle right.
-	y0 := self deviceY: aRectangle top.
-	y1 := self deviceY: aRectangle bottom.
+	x0 := self deviceX: left.
+	x1 := self deviceX: right.
+	y0 := self deviceY: top.
+	y1 := self deviceY: bottom.
 	(x1 <= clipLeft or: [x0 >= clipRight or: [y1 <= clipTop or: [y0 >= clipBottom]]]) ifTrue: [^self].
 	(x1 <= x0 or: [y1 <= y0]) ifTrue: [^self].
 	self useTexture: anImage.
@@ -160,8 +194,8 @@ image: anImage from: sourceRect in: aRectangle
 	bytes float32At: p + 4 put: y0.
 	bytes float32At: p + 8 put: x1.
 	bytes float32At: p + 12 put: y1.
-	bytes uint32At: p + 16 put: sourceRect left rounded + (sourceRect top rounded bitShift: 16).
-	bytes uint32At: p + 20 put: sourceRect right rounded + (sourceRect bottom rounded bitShift: 16).
+	bytes uint32At: p + 16 put: u0 rounded + (v0 rounded bitShift: 16).
+	bytes uint32At: p + 20 put: u1 rounded + (v1 rounded bitShift: 16).
 	bytes uint32At: p + 24 put: (self pack: Color white).
 	bytes uint32At: p + 28 put: DisplayList modeImage.
 	self replicateVertexAt: p
@@ -190,17 +224,24 @@ record: aBlock
 !Canvas methodsFor: 'text'!
 drawString: aString at: aPoint font: aFont color: aColor
 	"Draw aString with the top-left of its line box (aFont lineHeight high) at aPoint."
-	self drawString: aString from: 1 to: aString size at: aPoint font: aFont color: aColor
+	self drawString: aString from: 1 to: aString size x: aPoint x y: aPoint y font: aFont color: aColor
+!
+drawString: aString atX: x y: y font: aFont color: aColor
+	"Draw aString with the top-left of its line box (aFont lineHeight high) at x @ y."
+	self drawString: aString from: 1 to: aString size x: x y: y font: aFont color: aColor
 !
 drawString: aString from: start to: stop at: aPoint font: aFont color: aColor
+	self drawString: aString from: start to: stop x: aPoint x y: aPoint y font: aFont color: aColor
+!
+drawString: aString from: start to: stop x: x y: y font: aFont color: aColor
 	| string baseline penX color glyphs advances phases b cp adv q xi phase info template p limit i j |
 	aFont scale = scale ifFalse: [
-		^self drawString: aString from: start to: stop at: aPoint font: (aFont atScale: scale) color: aColor].
+		^self drawString: aString from: start to: stop x: x y: y font: (aFont atScale: scale) color: aColor].
 	stop < start ifTrue: [^self].
 	string := aFont isUppercase ifTrue: [aString asUppercase] ifFalse: [aString].
-	baseline := self deviceY: aPoint y + aFont baselineOffset.
+	baseline := self deviceY: y + aFont baselineOffset.
 	(baseline - (aFont lineHeight * scale) >= clipBottom or: [baseline + (aFont lineHeight * scale) <= clipTop]) ifTrue: [^self].
-	penX := (aPoint x + originX * scale) asFloat.
+	penX := (x + originX * scale) asFloat.
 	limit := clipRight + 0.0.
 	color := self pack: aColor.
 	glyphs := aFont glyphTable.
@@ -272,7 +313,7 @@ drawString: aString in: aRectangle font: aFont color: aColor align: alignSymbol
 	alignSymbol == #center ifTrue: [x := aRectangle left + (aRectangle width - (aFont widthOf: aString) / 2)].
 	alignSymbol == #right ifTrue: [x := aRectangle right - (aFont widthOf: aString)].
 	y := aRectangle top + (aRectangle height - aFont lineHeight / 2).
-	self drawString: aString at: x @ y font: aFont color: aColor
+	self drawString: aString atX: x y: y font: aFont color: aColor
 !
 measure: aString font: aFont
 	"Answer the size (points) of aString's line box."
@@ -307,6 +348,49 @@ clip: aRectangle during: aBlock
 	^aBlock ensure: [
 		clipLeft := l. clipTop := t. clipRight := r. clipBottom := b.
 		self setScissor: oldScissor]
+!
+drawRetainedChild: aView
+	"Translate to aView's position, clip to its local bounds, and draw it retained."
+	| bnd ox oy l t r b oldScissor cLeft cTop cRight cBottom |
+	bnd := aView bounds.
+	ox := originX.
+	oy := originY.
+	l := clipLeft.
+	t := clipTop.
+	r := clipRight.
+	b := clipBottom.
+	originX := ox + bnd left.
+	originY := oy + bnd top.
+	cLeft := (self deviceX: 0) max: l.
+	cTop := (self deviceY: 0) max: t.
+	cRight := (self deviceX: bnd width) min: r.
+	cBottom := (self deviceY: bnd height) min: b.
+	(cRight <= cLeft or: [cBottom <= cTop]) ifTrue: [
+		originX := ox.
+		originY := oy.
+		^self].
+	oldScissor := scissor.
+	clipLeft := cLeft.
+	clipTop := cTop.
+	clipRight := cRight.
+	clipBottom := cBottom.
+	(oldScissor notNil
+		and: [(oldScissor at: 1) = clipLeft
+		and: [(oldScissor at: 2) = clipTop
+		and: [(oldScissor at: 3) = (clipRight - clipLeft)
+		and: [(oldScissor at: 4) = (clipBottom - clipTop)]]]])
+		ifFalse: [self setScissor: (Array with: clipLeft with: clipTop with: clipRight - clipLeft with: clipBottom - clipTop)].
+	[aView drawRetainedOn: self] ifCurtailed: [
+		originX := ox. originY := oy.
+		clipLeft := l. clipTop := t. clipRight := r. clipBottom := b.
+		self setScissor: oldScissor].
+	originX := ox.
+	originY := oy.
+	clipLeft := l.
+	clipTop := t.
+	clipRight := r.
+	clipBottom := b.
+	self setScissor: oldScissor
 !
 alpha: aNumber during: aBlock
 	"Draw with all colors' alpha multiplied by aNumber."
@@ -364,6 +448,23 @@ displayList
 		extent: extent scale: scale.
 	bytes := nil.
 	^list
+!
+displayListInto: aDisplayList
+	"Freeze what was drawn into an exclusively owned DisplayList."
+	| arr n |
+	self closeBatch.
+	batchPool isNil
+		ifTrue: [arr := batches asArray]
+		ifFalse: [
+			n := batches size.
+			(batchesArray notNil and: [batchesArray size = n]) ifFalse: [batchesArray := Array new: n].
+			1 to: n do: [:i | batchesArray at: i put: (batches at: i)].
+			batchPoolUsed + 1 to: batchPool size do: [:i |
+				(batchPool at: i) setTexture: nil scissor: nil first: 0 count: 0 dx: 0 dy: 0].
+			arr := batchesArray].
+	aDisplayList setVertices: bytes count: next - 1 // 40 batches: arr extent: extent scale: scale.
+	bytes := nil.
+	^aDisplayList
 ! !
 
 !Canvas methodsFor: 'private'!
@@ -426,12 +527,19 @@ leafFrom: firstVertex count: n
 !
 append: aSegment dx: x dy: y
 	"Copy aSegment's vertices, moved by x @ y device pixels, continuing the current batch where it can."
-	| n base |
-	aSegment isLeaf ifFalse: [
-		^aSegment partsDo: [:each :px :py | self append: each dx: x + px dy: y + py]].
+	| n base parts segBatches i |
+	(parts := aSegment parts) isNil ifFalse: [
+		i := 1.
+		n := parts size.
+		[i <= n] whileTrue: [
+			self append: (parts at: i) dx: x + (parts at: i + 1) dy: y + (parts at: i + 2).
+			i := i + 3].
+		^self].
 	(n := aSegment vertexCount) = 0 ifTrue: [^self].
 	base := next - 1 // 40.
-	aSegment batches do: [:b | | s tx ty |
+	segBatches := aSegment batches.
+	1 to: segBatches size do: [:i | | b s tx ty |
+		b := segBatches at: i.
 		s := b scissor.
 		(s isNil or: [x = 0 and: [y = 0]]) ifFalse: [
 			s := Array with: (s at: 1) + x with: (s at: 2) + y with: (s at: 3) with: (s at: 4)].
@@ -446,7 +554,7 @@ append: aSegment dx: x dy: y
 			ifFalse: [
 				self closeBatchAt: base + b first.
 				texture := b texture.
-				batch := DisplayBatch texture: texture scissor: s first: base + b first count: 0 dx: tx dy: ty]].
+				batch := self newBatchTexture: texture scissor: s first: base + b first dx: tx dy: ty]].
 	[next + (n * 40) - 1 > bytes size] whileTrue: [self grow].
 	bytes replaceFrom: next to: next + (n * 40) - 1 with: aSegment vertices startingAt: aSegment byteOffset + 1.
 	next := next + (n * 40).
@@ -454,7 +562,7 @@ append: aSegment dx: x dy: y
 	(batch dx = 0 and: [batch dy = 0 and: [batch scissor = scissor]]) ifFalse: [
 		self closeBatch.
 		texture := nil.
-		batch := DisplayBatch texture: nil scissor: scissor first: next - 1 // 40]
+		batch := self newBatchTexture: nil scissor: scissor first: next - 1 // 40 dx: 0 dy: 0]
 !
 replicateVertexAt: p
 	"Copy the first vertex of the quad at p to its other five."
@@ -477,45 +585,63 @@ quadX0: x0 y0: y0 x1: x1 y1: y1 color: packedColor mode: mode
 !
 antialiasedLineX0: x0 y0: y0 x1: x1 y1: y1 width: w color: packedColor
 	"A quad around the segment (device pixels), widened by one pixel on each side; each vertex carries its signed distance across the line and the half width, so the fragment shader computes exact coverage."
-	| dx dy len nx ny half reach ex ey corners p |
+	| dx dy len rx ry half reach negReach ex ey p |
 	dx := x1 - x0.
 	dy := y1 - y0.
 	len := (dx * dx + (dy * dy)) sqrt.
 	len = 0 ifTrue: [^self].
-	nx := dy negated / len.
-	ny := dx / len.
-	ex := dx / len * 0.5.
-	ey := dy / len * 0.5.
 	half := w / 2.0.
 	reach := half + 1.0.
-	"corner: x y distance"
-	corners := Array new: 12.
-	corners at: 1 put: x0 - ex + (nx * reach); at: 2 put: y0 - ey + (ny * reach); at: 3 put: reach.
-	corners at: 4 put: x1 + ex + (nx * reach); at: 5 put: y1 + ey + (ny * reach); at: 6 put: reach.
-	corners at: 7 put: x0 - ex - (nx * reach); at: 8 put: y0 - ey - (ny * reach); at: 9 put: reach negated.
-	corners at: 10 put: x1 + ex - (nx * reach); at: 11 put: y1 + ey - (ny * reach); at: 12 put: reach negated.
+	negReach := reach negated.
+	rx := dy negated / len * reach.
+	ry := dx / len * reach.
+	ex := dx / len * 0.5.
+	ey := dy / len * 0.5.
 	p := self reserveQuad.
-	#(1 2 3 2 4 3) doWithIndex: [:corner :i |
-		| q c |
-		q := p + (i - 1 * 40).
-		c := corner - 1 * 3.
-		bytes float32At: q put: (corners at: c + 1).
-		bytes float32At: q + 4 put: (corners at: c + 2).
-		bytes float32At: q + 8 put: 0.
-		bytes float32At: q + 12 put: 0.
-		bytes float32At: q + 16 put: (corners at: c + 3).
-		bytes float32At: q + 20 put: half.
-		bytes uint32At: q + 24 put: packedColor.
-		bytes uint32At: q + 28 put: DisplayList modeLine + DisplayList explicitPosition.
-		bytes float32At: q + 32 put: 0.
-		bytes float32At: q + 36 put: 0]
+	"Corner 1 at p, then replicate shared fields (+8, +12, +16=reach, +20=half, +24=color, +28=mode, +32=0, +36=0) to all 6 vertices."
+	bytes float32At: p put: x0 - ex + rx.
+	bytes float32At: p + 4 put: y0 - ey + ry.
+	bytes float32At: p + 8 put: 0.
+	bytes float32At: p + 12 put: 0.
+	bytes float32At: p + 16 put: reach.
+	bytes float32At: p + 20 put: half.
+	bytes uint32At: p + 24 put: packedColor.
+	bytes uint32At: p + 28 put: DisplayList modeLine + DisplayList explicitPosition.
+	self replicateVertexAt: p.
+	"Vertices 2..6 follow #(1 2 3 2 4 3)."
+	bytes float32At: p + 40 put: x1 + ex + rx.
+	bytes float32At: p + 44 put: y1 + ey + ry.
+	bytes float32At: p + 80 put: x0 - ex - rx.
+	bytes float32At: p + 84 put: y0 - ey - ry.
+	bytes float32At: p + 96 put: negReach.
+	bytes replaceFrom: p + 120 to: p + 159 with: bytes startingAt: p + 40.
+	bytes float32At: p + 160 put: x1 + ex - rx.
+	bytes float32At: p + 164 put: y1 + ey - ry.
+	bytes float32At: p + 176 put: negReach.
+	bytes replaceFrom: p + 200 to: p + 239 with: bytes startingAt: p + 80
+!
+newBatchTexture: aTextureSource scissor: anArrayOrNil first: firstVertex dx: x dy: y
+	| b |
+	batchPool isNil ifTrue: [
+		^DisplayBatch texture: aTextureSource scissor: anArrayOrNil first: firstVertex count: 0 dx: x dy: y].
+	batchPoolUsed := batchPoolUsed + 1.
+	batchPoolUsed <= batchPool size ifTrue: [
+		b := batchPool at: batchPoolUsed.
+		b setTexture: aTextureSource scissor: anArrayOrNil first: firstVertex count: 0 dx: x dy: y.
+		^b].
+	b := DisplayBatch texture: aTextureSource scissor: anArrayOrNil first: firstVertex count: 0 dx: x dy: y.
+	batchPool add: b.
+	^b
 !
 useTexture: aTextureSource
 	"Make aTextureSource the texture of the current batch, starting a new batch if it already has another one."
+	| first |
 	texture == aTextureSource ifTrue: [^self].
 	texture isNil ifFalse: [
-		self closeBatch.
-		batch := DisplayBatch texture: nil scissor: scissor first: next - 1 // 40].
+		first := next - 1 // 40.
+		first > batch first ifTrue: [
+			self closeBatchAt: first.
+			batch := self newBatchTexture: nil scissor: scissor first: first dx: 0 dy: 0]].
 	texture := aTextureSource.
 	batch texture: aTextureSource
 !
@@ -524,8 +650,9 @@ setScissor: anArrayOrNil
 	scissor = anArrayOrNil ifTrue: [^self].
 	scissor := anArrayOrNil.
 	first := next - 1 // 40.
-	self closeBatch.
-	batch := DisplayBatch texture: texture scissor: scissor first: first
+	first = batch first ifTrue: [^batch scissor: scissor].
+	self closeBatchAt: first.
+	batch := self newBatchTexture: texture scissor: scissor first: first dx: 0 dy: 0
 !
 closeBatch
 	"Finish the current batch (dropping it if empty)."
@@ -568,4 +695,21 @@ extent: aPoint
 extent: aPoint scale: aNumber buffer: aByteArray
 	"Use exclusively owned scratch storage; the caller must not reuse it while the list is in use."
 	^self new setExtent: aPoint scale: aNumber buffer: aByteArray
+! !
+
+!Canvas class methodsFor: 'vertex writing'!
+writeImageQuadIn: bytes at: p x0: x0 y0: y0 x1: x1 y1: y1 u0: u0 v0: v0 u1: u1 v1: v1 color: packedColor
+	bytes float32At: p put: x0.
+	bytes float32At: p + 4 put: y0.
+	bytes float32At: p + 8 put: x1.
+	bytes float32At: p + 12 put: y1.
+	bytes uint32At: p + 16 put: u0 rounded + (v0 rounded bitShift: 16).
+	bytes uint32At: p + 20 put: u1 rounded + (v1 rounded bitShift: 16).
+	bytes uint32At: p + 24 put: packedColor.
+	bytes uint32At: p + 28 put: DisplayList modeImage.
+	bytes float32At: p + 32 put: 0.
+	bytes float32At: p + 36 put: 0.
+	bytes replaceFrom: p + 40 to: p + 79 with: bytes startingAt: p.
+	bytes replaceFrom: p + 80 to: p + 159 with: bytes startingAt: p.
+	bytes replaceFrom: p + 160 to: p + 239 with: bytes startingAt: p
 ! !

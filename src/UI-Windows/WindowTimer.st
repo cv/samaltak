@@ -12,8 +12,15 @@ setWindow: aWindow block: aBlock
 	cancelled := false
 !
 startAfter: milliseconds
-	delay := Delay forMilliseconds: milliseconds.
-	delay signal: self
+	delay isNil
+		ifTrue: [
+			delay := Delay forMilliseconds: milliseconds.
+			delay signal: self]
+		ifFalse: [delay signal: self after: milliseconds]
+!
+rescheduleAfter: milliseconds
+	cancelled := false.
+	self startAfter: milliseconds
 !
 startEvery: milliseconds
 	period := milliseconds.

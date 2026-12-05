@@ -222,13 +222,10 @@ drawOverlayOn: aCanvas
 	"Drawn after the children (focus rings, glides)."
 !
 drawChildrenOn: aCanvas
-	| clip |
 	children isNil ifTrue: [^self].
-	clip := aCanvas clipRect.
-	children do: [:each |
-		(each isVisible and: [each bounds intersects: clip]) ifTrue: [
-			aCanvas translateBy: each bounds origin during: [
-				aCanvas clip: each localBounds during: [each drawRetainedOn: aCanvas]]]]
+	1 to: children size do: [:i | | each |
+		each := children at: i.
+		each isVisible ifTrue: [aCanvas drawRetainedChild: each]]
 !
 fullDrawOn: aCanvas
 	^self drawOn: aCanvas

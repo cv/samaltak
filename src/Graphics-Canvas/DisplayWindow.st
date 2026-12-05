@@ -1,5 +1,5 @@
 Object subclass: #DisplayWindow
-	instanceVariableNames: 'window swapchain surface renderer'
+	instanceVariableNames: 'window swapchain surface renderer blitRect'
 	classVariableNames: ''
 	package: 'Graphics-Canvas'!
 
@@ -42,9 +42,12 @@ surface
 !
 surfaceFor: pixels
 	"The offscreen surface for a frame of pixels."
-	(surface isNil or: [surface pixelExtent ~= pixels]) ifTrue: [
+	^self surfaceForWidth: pixels x height: pixels y
+!
+surfaceForWidth: pw height: ph
+	(surface isNil or: [surface width ~= pw or: [surface height ~= ph]]) ifTrue: [
 		surface isNil ifFalse: [surface release].
-		surface := Surface width: pixels x height: pixels y scale: window scale].
+		surface := Surface width: pw height: ph scale: window scale].
 	^surface
 !
 refreshRate
@@ -77,18 +80,22 @@ textInputArea: aRectangle cursor: x
 !DisplayWindow methodsFor: 'presenting'!
 show: aDisplayList clear: aColorOrNil
 	"Render aDisplayList at its size and present it. A window the host sizes by its frames (macOS, while the user resizes it by its edges) takes that size first; in another window of another size the frame shows from the top left, unscaled, the rest cleared. Answer false if the window could not be drawn (hidden, minimized, too many frames in flight)."
-	| cmd target swap w h |
-	target := self surfaceFor: aDisplayList pixelExtent.
+	| cmd target swap w h ext s |
+	ext := aDisplayList extent.
+	s := aDisplayList scale.
+	target := self surfaceForWidth: (ext x * s) ceiling height: (ext y * s) ceiling.
 	cmd := renderer device commandBuffer.
 	renderer render: aDisplayList into: target texture clear: aColorOrNil commandBuffer: cmd.
-	window presenting: aDisplayList extent.
+	window presenting: ext.
 	swap := cmd acquireSwapchainTexture: swapchain.
 	swap isNil ifFalse: [
 		w := swap width min: target width.
 		h := swap height min: target height.
 		(w = swap width and: [h = swap height]) ifFalse: [
 			(cmd beginPassOn: swap clear: (aColorOrNil ifNil: [Color black]) asArray) end].
-		cmd blit: target texture rect: {0. 0. w. h} to: swap rect: {0. 0. w. h} linear: false].
+		blitRect isNil ifTrue: [blitRect := Array new: 4 withAll: 0].
+		blitRect at: 3 put: w; at: 4 put: h.
+		cmd blit: target texture rect: blitRect to: swap rect: blitRect linear: false].
 	cmd submit.
 	^swap notNil
 !

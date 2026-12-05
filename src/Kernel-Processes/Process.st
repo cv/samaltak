@@ -251,6 +251,27 @@ allLive
 		(Registry size > 64 and: [registered size < (Registry size // 4)]) ifTrue: [self compact: registered].
 		registered reject: [:each | each isTerminated]]
 !
+allLiveDo: aBlock
+	"Evaluate aBlock for every non-terminated Process without allocating intermediate collections."
+	| reg |
+	reg := Registry.
+	1 to: reg size do: [:i | | each |
+		each := reg at: i.
+		(each notNil and: [each isTerminated not]) ifTrue: [aBlock value: each]]
+!
+liveProcessesInto: anArray
+	"Store every live Process into anArray and answer the total live count (which may exceed anArray size). Allocates nothing."
+	| reg cap n |
+	reg := Registry.
+	cap := anArray size.
+	n := 0.
+	1 to: reg size do: [:i | | each |
+		each := reg at: i.
+		(each notNil and: [each isTerminated not]) ifTrue: [
+			n := n + 1.
+			n <= cap ifTrue: [anArray at: n put: each]]].
+	^n
+!
 compact: registered
 	"Replace the registry by the smallest one (a power of two, at least the initial 64) that registered, every Process in it, fills at most half of, with them in its first slots; the caller holds RegistryMutex. The cursor is on the last of them and the lap counts them, as if register: had just put them there: with half the slots or more free ahead, the lap wraps at the end. Less than a quarter full before and more than a quarter (or the initial size) after, the registry is compacted again only when as many processes are gone again; the scan that found it so has paid for the move."
 	| capacity |

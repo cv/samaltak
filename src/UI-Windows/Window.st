@@ -1,5 +1,5 @@
 Object subclass: #Window
-	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick canvasBuffers'
+	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick canvasBuffers canvasLists'
 	classVariableNames: 'ErrorHandler'
 	package: 'UI-Windows'!
 
@@ -330,6 +330,7 @@ close
 	closeActions do: [:each | [each cull: self] on: Error do: [:e | e return: nil]].
 	state := #closed.
 	canvasBuffers := nil.
+	canvasLists := nil.
 	p := process.
 	(p isNil or: [p isTerminated]) ifFalse: [p terminate]
 !
@@ -510,18 +511,55 @@ redraw
 	self changed
 !
 freeCanvasBufferSlot
-	| busy1 busy2 need |
-	canvasBuffers isNil ifTrue: [canvasBuffers := Array new: 3].
-	busy1 := layer contentList ifNotNil: [:l | l vertices].
-	busy2 := layer renderingContent ifNotNil: [:l | l vertices].
-	need := layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 4096].
-	1 to: canvasBuffers size do: [:i | | buf |
+	| cur rend busy1 busy2 need |
+	canvasBuffers isNil ifTrue: [
+		canvasBuffers := Array new: 3.
+		canvasLists := Array new: 3].
+	cur := layer contentList.
+	rend := layer renderingContent.
+	busy1 := cur isNil ifTrue: [nil] ifFalse: [cur vertices].
+	busy2 := rend isNil ifTrue: [nil] ifFalse: [rend vertices].
+	need := cur isNil ifTrue: [32768] ifFalse: [cur byteCount + 4096].
+	1 to: canvasBuffers size do: [:i | | buf list |
 		buf := canvasBuffers at: i.
-		(buf ~~ busy1 and: [buf ~~ busy2]) ifTrue: [
+		list := canvasLists at: i.
+		(buf ~~ busy1 and: [buf ~~ busy2 and: [list ~~ cur and: [list ~~ rend]]]) ifTrue: [
 			(buf isNil or: [buf size < need]) ifTrue: [
-				canvasBuffers at: i put: (ByteArray new: (need max: 32768))].
+				canvasBuffers at: i put: (ByteArray new: ((need + 16384) max: 32768))].
 			^i]].
 	^1
+!
+canFastPatch
+	"Answer whether my published DisplayList can be patched in place into an idle triple-buffered slot."
+	| cur |
+	(world isNil or: [state ~~ #open or: [collapsed or: [invalid or: [fullRedraw or: [resizePending or: [drawError notNil or: [View isVerifyingDrawing or: [Canvas replaysSegments not]]]]]]]]) ifTrue: [^false].
+	cur := layer contentList.
+	(cur isNil or: [cur byteCount = 0]) ifTrue: [^false].
+	^cur extent x = bounds width
+		and: [cur extent y = bounds height
+		and: [cur scale = world displayScale]]
+!
+beginFastPatch
+	"Copy the published DisplayList vertices into an idle triple-buffered slot for in-place patching; answer its slot index."
+	| cur slot buf bytes list |
+	cur := layer contentList.
+	slot := self freeCanvasBufferSlot.
+	buf := canvasBuffers at: slot.
+	bytes := cur byteCount.
+	buf replaceFrom: 1 to: bytes with: cur vertices startingAt: 1.
+	list := canvasLists at: slot.
+	list isNil ifTrue: [
+		list := DisplayList new.
+		canvasLists at: slot put: list].
+	list setVertices: buf count: cur vertexCount batches: cur batches extent: cur extent scale: cur scale.
+	^slot
+!
+fastPatchListAt: slot
+	^canvasLists at: slot
+!
+commitFastPatch: slot
+	layer contentList: (canvasLists at: slot).
+	self changed
 !
 contentDisplayListFresh: aBoolean
 	"Draw my content (all anew if aBoolean, else replaying the views that did not change) and answer an independently owned DisplayList. My Process."
@@ -699,6 +737,15 @@ restartProcess
 chromeKey
 	"What my chrome depends on; the compositor re-renders my layer when it changes."
 	^Array with: bounds extent with: (focusAmount * 50) rounded with: title with: collapsed
+!
+chromeMatches: aKey
+	"Answer whether aKey equals my chromeKey without allocating."
+	aKey isNil ifTrue: [^false].
+	^(aKey at: 1) x = bounds width
+		and: [(aKey at: 1) y = bounds height
+		and: [(aKey at: 2) = (focusAmount * 50) rounded
+		and: [(aKey at: 3) = title
+		and: [(aKey at: 4) == collapsed]]]]
 !
 drawChromeOn: c
 	"Frame, title bar and grip in my coordinates (the content was drawn below)."

@@ -144,8 +144,12 @@ finishAnimations
 !Layer methodsFor: 'rendering'!
 renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandBuffer
 	"Render my lists for a frame of aPoint points at aNumber device pixels per point."
-	| pixels list |
-	pixels := (aPoint x * aNumber) ceiling @ (aPoint y * aNumber) ceiling.
+	| pw ph pixels list |
+	pw := (aPoint x * aNumber) ceiling.
+	ph := (aPoint y * aNumber) ceiling.
+	pixels := (pixelExtent notNil and: [pixelExtent x = pw and: [pixelExtent y = ph]])
+		ifTrue: [pixelExtent]
+		ifFalse: [pw @ ph].
 	self ensureSurface: pixels scale: aNumber.
 	list := contentList ifNil: [(Canvas extent: aPoint scale: aNumber) displayList].
 	renderingContent := list.

@@ -143,7 +143,7 @@ isDark
 	^name = 'blue-book-dark'
 !
 color: aSymbol
-	^colors at: aSymbol ifAbsent: [Color named: aSymbol]
+	^(colors atOrNil: aSymbol) ifNil: [Color named: aSymbol]
 !
 color: aSymbol put: aColor
 	colors at: aSymbol put: aColor.
@@ -158,7 +158,7 @@ metric: aSymbol put: aNumber
 font: aSymbol
 	"Answer a font by role: the standard ones (ui uiBold uiItalic code codeBold codeItalic header title small smallItalic) and the theme's own sizes (button buttonBold menuKey mono11 codeSmall codeSmallBold toast chip readout)."
 	| font |
-	font := fonts at: aSymbol ifAbsent: [nil].
+	font := fonts atOrNil: aSymbol.
 	(font isNil or: [font scale ~= Font deviceScale]) ifTrue: [font := fonts at: aSymbol put: (self makeFont: aSymbol)].
 	^font
 !

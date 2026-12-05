@@ -1,5 +1,5 @@
 Object subclass: #World
-	instanceVariableNames: 'displayWindow extent scale windows overlays activeWindow compositor dispatcher topBar toasts tooltip lock windowCounter closingWindows needsFrame remotePointer hidden imageName clipboardText running curtain closingFrontWindows resizingSince'
+	instanceVariableNames: 'displayWindow extent bounds scale windows overlays activeWindow compositor dispatcher topBar toasts tooltip lock windowCounter closingWindows needsFrame remotePointer hidden imageName clipboardText running curtain closingFrontWindows resizingSince'
 	classVariableNames: 'All Current HelpHandler UserInterruptHandler WorldMenuBuilder QuitHandler SkipQuitFade'
 	package: 'UI-Windows'!
 
@@ -18,6 +18,7 @@ setDisplayWindow: aDisplayWindow hidden: aBoolean
 	displayWindow := aDisplayWindow.
 	hidden := aBoolean.
 	extent := aDisplayWindow extent.
+	bounds := 0 @ 0 extent: extent.
 	scale := aDisplayWindow scale.
 	windows := #().
 	overlays := #().
@@ -40,7 +41,8 @@ extent
 	^extent
 !
 bounds
-	^0 @ 0 extent: extent
+	(bounds notNil and: [bounds corner = extent]) ifTrue: [^bounds].
+	^bounds := 0 @ 0 extent: extent
 !
 desktopBounds
 	"The desk below the top bar."
@@ -226,6 +228,10 @@ windowsInPaintOrder
 				ifTrue: [order add: w]
 				ifFalse: [order add: w beforeIndex: index]]].
 	^order
+!
+windowsInPaintOrderDo: aBlock
+	closingWindows isEmpty ifTrue: [^windows reverseDo: aBlock].
+	self windowsInPaintOrder do: aBlock
 ! !
 
 !World methodsFor: 'overlays'!
@@ -325,6 +331,7 @@ quitProcess
 !World methodsFor: 'host window'!
 hostResized: aPoint
 	extent := aPoint.
+	bounds := 0 @ 0 extent: extent.
 	windows do: [:w |
 		| b |
 		b := w bounds.
@@ -334,9 +341,13 @@ hostResized: aPoint
 !
 awaitsResize
 	"Whether the compositor should hold the frame: a window was resized and has not drawn its new size yet. At most 100 ms."
-	| now |
-	(windows allSatisfy: [:w | w layer contentList isNil or: [w layer contentList extent = w extent]])
-		ifTrue: [resizingSince := nil. ^false].
+	| now waiting |
+	waiting := false.
+	1 to: windows size do: [:i | | w list |
+		w := windows at: i.
+		list := w layer contentList.
+		(list notNil and: [list extent ~= w extent]) ifTrue: [waiting := true]].
+	waiting ifFalse: [resizingSince := nil. ^false].
 	now := Time millisecondClockValue.
 	resizingSince isNil ifTrue: [resizingSince := now].
 	^now - resizingSince < 100

@@ -117,7 +117,7 @@ uploadTexture: texture bytes: bytes x: x y: y width: w height: h bytesPerRow: by
 	| binding data region result |
 	binding := GPUPlatformFFI uploadTextureCall.
 	binding isNil ifTrue: [^self ffiRejected: 'gpuUploadTexture'].
-	region := GPUPlatformFFI regionFrom: {x. y. w. h. bytesPerRow}.
+	region := GPUPlatformFFI regionX: x y: y w: w h: h bytesPerRow: bytesPerRow.
 	data := GPUPlatformFFI transferBytesFor: bytes.
 	(region isNil or: [data isNil]) ifTrue: [^self ffiRejected: 'gpuUploadTexture'].
 	result := binding tryInvoke3: texture with: {data. 1. data size} with: {region. 1. 20}.

@@ -20,6 +20,51 @@ setVertices: aByteArray count: anInteger batches: anArray extent: aPoint scale: 
 	batches := anArray.
 	extent := aPoint.
 	scale := aNumber
+!
+patchSplitImage: aForm splitX: x0 batchHint: hintIndex
+	"Patch the two adjacent image quads of aForm (a ring bitmap split at x0) in my copied vertices; answer the batch index on success or 0 on failure."
+	| n idx batch v vEnd p1 p2 devLeft devTop devBottom devRight color w h wl splitX mode |
+	(aForm isNil or: [x0 <= 0]) ifTrue: [^0].
+	w := aForm width.
+	h := aForm height.
+	x0 >= w ifTrue: [^0].
+	wl := w - x0.
+	n := batches size.
+	idx := 0.
+	batch := nil.
+	(hintIndex notNil and: [hintIndex >= 1 and: [hintIndex <= n and: [(batches at: hintIndex) texture == aForm]]])
+		ifTrue: [
+			idx := hintIndex.
+			batch := batches at: hintIndex]
+		ifFalse: [
+			idx := 1.
+			[idx <= n and: [batch isNil]] whileTrue: [
+				(batches at: idx) texture == aForm
+					ifTrue: [batch := batches at: idx]
+					ifFalse: [idx := idx + 1]]].
+	batch isNil ifTrue: [^0].
+	(batch dx = 0 and: [batch dy = 0]) ifFalse: [^0].
+	mode := self class modeImage.
+	p1 := nil.
+	v := batch first.
+	vEnd := v + batch count.
+	[v < vEnd and: [p1 isNil]] whileTrue: [ | p |
+		p := v * 40 + 1.
+		(vertices uint32At: p + 28) = mode ifTrue: [p1 := p].
+		v := v + 6].
+	(p1 isNil or: [v >= vEnd]) ifTrue: [^0].
+	p2 := p1 + 240.
+	(vertices uint32At: p2 + 28) = mode ifFalse: [^0].
+	devLeft := vertices float32At: p1.
+	devTop := vertices float32At: p1 + 4.
+	devBottom := vertices float32At: p1 + 12.
+	devRight := vertices float32At: p2 + 8.
+	((devRight - devLeft) = w and: [(devBottom - devTop) = h]) ifFalse: [^0].
+	color := vertices uint32At: p1 + 24.
+	splitX := devLeft + wl.
+	Canvas writeImageQuadIn: vertices at: p1 x0: devLeft y0: devTop x1: splitX y1: devBottom u0: x0 v0: 0 u1: w v1: h color: color.
+	Canvas writeImageQuadIn: vertices at: p2 x0: splitX y0: devTop x1: devRight y1: devBottom u0: 0 v0: 0 u1: x0 v1: h color: color.
+	^idx
 ! !
 
 !DisplayList methodsFor: 'accessing'!

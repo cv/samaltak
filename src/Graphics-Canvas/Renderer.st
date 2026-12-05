@@ -1,5 +1,5 @@
 Object subclass: #Renderer
-	instanceVariableNames: 'device pipeline nearestSampler linearSampler vertexBuffer bufferOffset commandBuffer white uniforms sourceGeneration pipelineVersion'
+	instanceVariableNames: 'device pipeline nearestSampler linearSampler vertexBuffer bufferOffset commandBuffer white uniforms sourceGeneration pipelineVersion texturesBuffer clearArray'
 	classVariableNames: 'Default SourceGeneration ShaderErrorHandler'
 	package: 'Graphics-Canvas'!
 
@@ -21,7 +21,9 @@ setDevice: aDevice
 	bufferOffset := 0.
 	white := Form width: 1 height: 1.
 	white fill: Color white.
-	uniforms := ByteArray new: 16
+	uniforms := ByteArray new: 16.
+	texturesBuffer := Array new: 32.
+	clearArray := Array new: 4
 ! !
 
 !Renderer methodsFor: 'accessing'!
@@ -70,7 +72,7 @@ render: aDisplayList on: aSurface clear: aColorOrNil
 !
 render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer
 	"Encode a render pass drawing aDisplayList into aTexture (a GPUTexture of format rgba8). aColorOrNil clears first; nil keeps the contents."
-	| byteCount offset textures pass w h tx ty |
+	| byteCount offset batches batchCount pass w h tx ty clear a |
 	sourceGeneration = SourceGeneration ifFalse: [self updatePipeline].
 	aCommandBuffer == commandBuffer ifFalse: [
 		commandBuffer := aCommandBuffer.
@@ -78,8 +80,13 @@ render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBu
 	byteCount := aDisplayList byteCount.
 	offset := self reserve: byteCount.
 	byteCount > 0 ifTrue: [vertexBuffer upload: aDisplayList vertices count: byteCount offset: offset].
-	textures := aDisplayList batches collect: [:each |
-		(each texture ifNil: [white]) textureOn: device].
+	batches := aDisplayList batches.
+	batchCount := batches size.
+	(texturesBuffer isNil or: [texturesBuffer size < batchCount]) ifTrue: [
+		texturesBuffer := Array new: (batchCount max: 32)].
+	1 to: batchCount do: [:i | | src |
+		src := (batches at: i) texture.
+		texturesBuffer at: i put: ((src isNil ifTrue: [white] ifFalse: [src]) textureOn: device)].
 	w := aTexture width.
 	h := aTexture height.
 	uniforms float32At: 1 put: w.
@@ -89,12 +96,20 @@ render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBu
 	tx := 0.
 	ty := 0.
 	aCommandBuffer pushVertexUniforms: uniforms slot: 0.
-	pass := aCommandBuffer beginPassOn: aTexture clear: (aColorOrNil ifNotNil: [:c | c asArray]).
-	aDisplayList batches isEmpty ifFalse: [
+	aColorOrNil isNil
+		ifTrue: [clear := nil]
+		ifFalse: [
+			clearArray isNil ifTrue: [clearArray := Array new: 4].
+			a := aColorOrNil alpha.
+			clearArray at: 1 put: aColorOrNil red * a; at: 2 put: aColorOrNil green * a; at: 3 put: aColorOrNil blue * a; at: 4 put: a.
+			clear := clearArray].
+	pass := aCommandBuffer beginPassOn: aTexture clear: clear.
+	batchCount > 0 ifTrue: [
 		pass pipeline: pipeline.
 		pass vertexBuffer: vertexBuffer offset: offset.
-		aDisplayList batches doWithIndex: [:each :i |
-			| s |
+		1 to: batchCount do: [:i |
+			| each s src |
+			each := batches at: i.
 			s := each scissor.
 			s isNil
 				ifTrue: [pass scissorX: 0 y: 0 width: w height: h]
@@ -105,10 +120,13 @@ render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBu
 				uniforms float32At: 9 put: tx asFloat.
 				uniforms float32At: 13 put: ty asFloat.
 				aCommandBuffer pushVertexUniforms: uniforms slot: 0].
-			pass texture: (textures at: i)
-				sampler: ((each texture ifNil: [white]) isLinearFiltered ifTrue: [linearSampler] ifFalse: [nearestSampler])
+			src := each texture.
+			src isNil ifTrue: [src := white].
+			pass texture: (texturesBuffer at: i)
+				sampler: (src isLinearFiltered ifTrue: [linearSampler] ifFalse: [nearestSampler])
 				slot: 0.
-			pass draw: each count from: each first]].
+			pass draw: each count from: each first].
+		1 to: batchCount do: [:i | texturesBuffer at: i put: nil]].
 	pass end
 ! !
 
