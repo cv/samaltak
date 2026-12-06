@@ -281,6 +281,35 @@ testServiceReturnsToTheDispatcherThatServedItBefore
 	 b stop.
 	 self assert: server host == world dispatcher]
 		ensure: [b stop. world dispatcher removeService: server. server stop]
+!
+testCommandTabSwitchesWindows
+	"⌘Tab shows the switcher on the window behind; Tab again steps; releasing ⌘ activates the selection. ⌃Tab works too; Escape cancels."
+	| a b c |
+	a := self open: RecordingTestView new title: 'A' at: (100 @ 100 extent: 300 @ 200).
+	b := self open: RecordingTestView new title: 'B' at: (150 @ 150 extent: 300 @ 200).
+	c := self open: RecordingTestView new title: 'C' at: (200 @ 200 extent: 300 @ 200).
+	self settle.
+	self assert: world activeWindow == c.
+	self key: #tab modifiers: 8.
+	self settle.
+	self assert: world overlays size equals: 1.
+	self assert: world overlays first content selected == b.
+	self key: #tab modifiers: 8.
+	self settle.
+	self assert: world overlays first content selected == a.
+	self inject: UIEvent evKeyUp at: 0 @ 0 button: (UIEvent keyCodeFor: #command) count: false modifiers: 0.
+	self settle.
+	self assert: world overlays isEmpty.
+	self assert: world activeWindow == a.
+	self assert: world windows first == a.
+	self key: #tab modifiers: 2.
+	self settle.
+	self assert: world overlays first content selected == c.
+	self key: #escape modifiers: 2.
+	self settle.
+	self assert: world overlays isEmpty.
+	self assert: world activeWindow == a.
+	self assert: (c content events select: [:e | e isUIEvent and: [e isKey]]) isEmpty
 ! !
 
 !WindowRoutingTest methodsFor: 'support'!
