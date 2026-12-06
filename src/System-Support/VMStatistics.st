@@ -58,6 +58,14 @@ timerArms
 	"The Ticker's timers set or cleared (Scheduler>>tickUpdate): the deadline (timer, sampler, time slice) and the periodic poll."
 	^self counterAt: 43
 !
+maxHeapBytes
+	"The heap limit (--max-heap)."
+	^self counterAt: 47
+!
+heapReserve
+	"The part of the heap limit that large allocations leave free, so that handlers and the UI can run when a program fills the heap (GarbageCollector)."
+	^self counterAt: 48
+!
 weakSlotsCleared
 	^self counterAt: 12
 !
@@ -201,5 +209,5 @@ counters: anArray
 !VMStatistics class methodsFor: 'accessing'!
 counterNames
 	"Answer my counter accessors in vmStats order."
-	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #cpuTimeReconciles #timerArms #optBackgroundQueued #optBackgroundInstalled #optBackgroundDiscarded)
+	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #cpuTimeReconciles #timerArms #optBackgroundQueued #optBackgroundInstalled #optBackgroundDiscarded #maxHeapBytes #heapReserve)
 ! !

@@ -47,7 +47,7 @@ loadImage: path
 	"its hashed collections are by the String hash it was saved with (0: FNV-1a, images from before the other)"
 	memory wordHash: h stringHash = 1.
 	budget := 2 * h heapBytes.
-	budget > gc oldBudget ifTrue: [gc oldBudget: (budget < gc maxHeapBytes ifTrue: [budget] ifFalse: [gc maxHeapBytes])].
+	budget > gc oldBudget ifTrue: [gc oldBudget: (budget < gc softLimit ifTrue: [budget] ifFalse: [gc softLimit])].
 	imagePath := posix realpath: path into: self null.
 	imagePath isNull ifTrue: [imagePath := libc strdup: path].
 	imagePath isNull ifTrue: [self fatal: 'out of memory'].

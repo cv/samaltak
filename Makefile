@@ -121,6 +121,7 @@ test-core: image test-vm
 	tests/st_suite.sh $(OUT)/samaltak.image
 	SAMALTAK_VERIFY_GC=1 tests/st_suite.sh $(OUT)/samaltak.image --eden 1 -- Tests-Kernel Tests-Compiler
 	SAMALTAK_VERIFY_GC=1 SAMALTAK_FORWARD_STRESS=1 tests/st_suite.sh $(OUT)/samaltak.image --eden 1 -- Tests-Kernel Tests-Compiler Tests-VM
+	tests/st_suite.sh $(OUT)/samaltak.image --max-heap 128 -- LowSpaceTest StackOverflowTest
 	$(MAKE) fresh-runtime
 	tests/st_suite.sh $(OUT)/runtime.image -- Weather --load apps/Weather
 	tests/st_suite.sh $(OUT)/runtime.image -- Agents --load apps/Agents
@@ -235,7 +236,7 @@ test-tools: image
 # the guest generates and displays a token using firmware entropy (QEMU's virtio-rng).
 # The guest's network is QEMU's user network (NAT, DHCP, DNS) on a UEFI_NIC without its option ROM, which the image
 # drives: e1000e on x86-64 (q35's default), virtio-net-pci on arm64 (virt's). test-uefi runs the tests there that need no platform layer (no files, processes
-# or ptys from Smalltalk), opens the World on the firmware's screen and moves its pointer by remote input, drives the VM with
+# or ptys from Smalltalk), LowSpaceTest and StackOverflowTest in a 128 MB heap, opens the World on the firmware's screen and moves its pointer by remote input, drives the VM with
 # samaltak-ctl and has it connect to itself through the host (10.0.2.2: QEMU's host), once to ping, once to move a megabyte
 # each way (test-uefi-nic: on a virtio-net-pci too if UEFI_NIC is another, once to ping), snapshots and resumes.
 comma := ,
@@ -315,6 +316,7 @@ UEFI_SNAPSHOT := Smalltalk at: 'UefiMark' asSymbol put: 42. (Smalltalk snapshot:
 test-uefi:
 	rm -f $(UEFI)/image.disk
 	$(MAKE) uefi-run UEFI_ARGS='--headless --test $(UEFI_TESTS)'
+	$(MAKE) uefi-boot UEFI_HEAP_MB=128 UEFI_ARGS='--headless --test LowSpaceTest StackOverflowTest'
 	$(MAKE) uefi-boot UEFI_ARGS="--headless --eval \"$$(tr '\n' ' ' < tests/boot/uefi_cutover.st)\""
 	grep -Fq 'UEFI cutover OK' $(UEFI)/console.log
 	grep -Fq 'UEFI-stdout-π' $(UEFI)/console.log

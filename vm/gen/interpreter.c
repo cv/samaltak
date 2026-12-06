@@ -37,6 +37,7 @@ uint64_t stat_materialized;
 oop tag_class[8];
 oop tmp_roots[4];
 
+static int64_t active_depth(void);
 static void block_activate(int32_t n, bool from_array);
 static void interpreter_ctx(oop ctx, int64_t n);
 static oop ctx_home(oop a_context);
@@ -77,6 +78,20 @@ int64_t active_capacity(void)
         return (int64_t)(uint32_t)*(uint64_t *)o - CTX_FIXED;
     }
     return cstack + CSTACK_SLOTS - f->fp;
+}
+
+/* Interpreter>>activeDepth */
+static int64_t active_depth(void)
+{
+    int64_t depth;
+    oop c;
+    depth = (int64_t)nframes;
+    c = active_ctx;
+    while (((c & 7) == 0) && (c != nil_oop)) {
+        depth = depth + 1;
+        c = *(uint64_t *)(c + 16 + 0);
+    }
+    return depth;
 }
 
 /* Interpreter>>activeSetStackp: */
@@ -22451,13 +22466,16 @@ void interrupt_safepoint(void)
     uint32_t r_hash_of;
     uint32_t h;
     int64_t depth;
+    uint64_t o_2;
+    uint32_t r_hash_of_2;
+    uint32_t h_2;
     oop sel;
     uint64_t m;
     int64_t r_method_prim;
     uint64_t p;
-    uint64_t o_2;
-    int64_t ntemps;
     uint64_t o_3;
+    int64_t ntemps;
+    uint64_t o_4;
     int64_t fsize;
     uint64_t ctx;
     oop *s;
@@ -22468,6 +22486,19 @@ void interrupt_safepoint(void)
     h = (uint32_t)(((*(uint64_t *)o) >> H_HASH_SHIFT) & H_HASH_MASK);
     r_hash_of = h != 0 ? h : assign_hash_of(o);
     r_hash_of; }) == stack_check_hash; }) ? stack_overflow_depth() : 0;
+    if (low_space_pending && ({
+    o_2 = active_process();
+    ({
+    h_2 = (uint32_t)(((*(uint64_t *)o_2) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_2 = h_2 != 0 ? h_2 : assign_hash_of(o_2);
+    r_hash_of_2; }) == low_space_hash; })) {
+        low_space_pending = false;
+        depth = active_depth();
+        if (depth < 1) {
+            depth = 1;
+        }
+        depth = 0 - depth;
+    }
     if (depth == 0) {
         handle_interrupts();
         return;
@@ -22483,10 +22514,10 @@ void interrupt_safepoint(void)
         handle_interrupts();
         return;
     }
-    o_2 = *(uint64_t *)(m + 16 + 40);
-    ntemps = ((int64_t)o_2) >> 1;
-    o_3 = *(uint64_t *)(m + 16 + 48);
-    fsize = ((int64_t)o_3) >> 1;
+    o_3 = *(uint64_t *)(m + 16 + 40);
+    ntemps = ((int64_t)o_3) >> 1;
+    o_4 = *(uint64_t *)(m + 16 + 48);
+    fsize = ((int64_t)o_4) >> 1;
     if (fsize < 1 + ntemps) {
         fsize = 1 + ntemps;
     }

@@ -124,7 +124,7 @@ primReleaseMemory
 primVMStats
 	<vmPrimitive: 164 name: 'vmStats'>
 	| v a |
-	v := self local: 'int64_t[46]'.
+	v := self local: 'int64_t[48]'.
 	v at: 0 put: gc statScavenges asInt64.
 	v at: 1 put: gc statFullGcs asInt64.
 	v at: 2 put: gc statScavengeUs asInt64.
@@ -155,8 +155,10 @@ primVMStats
 	v at: 41 put: scheduler statReconciles asInt64.
 	v at: 42 put: scheduler statTimerArms asInt64.
 	0 to: 2 do: [:i | v at: 43 + i put: (jit optStat: 9 + i asInt32)].
-	a := memory allocObj: memory clsArray format: F_VAR slots: 46.
-	0 to: 45 do: [:i | (self slotsOf: a) at: i put: (self intOop: (v at: i))].
+	v at: 46 put: gc maxHeapBytes asInt64.
+	v at: 47 put: gc heapReserve asInt64.
+	a := memory allocObj: memory clsArray format: F_VAR slots: 48.
+	0 to: 47 do: [:i | (self slotsOf: a) at: i put: (self intOop: (v at: i))].
 	self answer: a
 !
 primFlushMethodCache
