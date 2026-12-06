@@ -1,5 +1,5 @@
 Object subclass: #InputDispatcher
-	instanceVariableNames: 'world displayWindow process running semaphore semaphoreIndex buffer pointer modifiers gesture pressed captureWindow hoverWindow cursor idle lastMove tooltipAsked services standIn lastPress inbox hostOrigin'
+	instanceVariableNames: 'world displayWindow process running semaphore semaphoreIndex buffer pointer modifiers gesture pressed captureWindow hoverWindow cursor idle lastMove tooltipAsked services standIn lastPress inbox hostOrigin switcher'
 	classVariableNames: 'Running Routing RegistryLock'
 	package: 'UI-Windows'!
 
@@ -336,6 +336,7 @@ pointerLeft
 focusLost
 	gesture := nil.
 	pressed := nil.
+	self closeSwitcher: false.
 	captureWindow isNil ifFalse: [
 		captureWindow isOpen ifTrue: [
 			self send: ((PointerEvent type: #up at: pointer) globalPosition: pointer; yourself) to: captureWindow].
@@ -384,21 +385,6 @@ checkTooltipAt: ms
 		w requestTooltipAt: pointer - w contentOrigin]
 ! !
 
-!InputDispatcher methodsFor: 'keyboard'!
-handleKey: anEvent
-	| target |
-	modifiers := anEvent modifiers.
-	(anEvent isDown and: [anEvent key = $. and: [anEvent modifiers commandKey]]) ifTrue: [^world userInterrupt].
-	target := world keyTarget.
-	target isNil ifFalse: [target enqueueEvent: anEvent]
-!
-handleText: anEvent
-	| target |
-	modifiers := anEvent modifiers.
-	target := world keyTarget.
-	target isNil ifFalse: [target enqueueEvent: anEvent]
-! !
-
 !InputDispatcher class methodsFor: 'class initialization'!
 initialize
 	Routing := Semaphore forMutualExclusion.
@@ -421,4 +407,74 @@ clickRadius
 !InputDispatcher class methodsFor: 'instance creation'!
 world: aWorld
 	^self new setWorld: aWorld
+! !
+
+!InputDispatcher methodsFor: 'switching windows'!
+isSwitching
+	"Whether the window switcher is up (it may have closed under me: a click outside it)."
+	(switcher notNil and: [switcher window isNil or: [switcher window isOpen not]]) ifTrue: [switcher := nil].
+	^switcher notNil
+!
+switchWindows: anEvent
+	"⌘Tab or ⌃Tab opens the switcher on the next window; Tab (Shift back) and the arrows step, releasing the modifier or Return switches, Escape cancels. Answer whether anEvent was mine."
+	| key |
+	key := anEvent key.
+	self isSwitching ifFalse: [
+		(anEvent isDown and: [key == #tab and: [anEvent modifiers command or: [anEvent modifiers control]]]) ifFalse: [^false].
+		self openSwitcher: (anEvent modifiers shift ifTrue: [-1] ifFalse: [1]).
+		^true].
+	anEvent isDown ifTrue: [
+		key == #tab ifTrue: [switcher step: (anEvent modifiers shift ifTrue: [-1] ifFalse: [1])].
+		(key == #right or: [key == #down]) ifTrue: [switcher step: 1].
+		(key == #left or: [key == #up]) ifTrue: [switcher step: -1].
+		key == #escape ifTrue: [self closeSwitcher: false].
+		(key == #return or: [key == #enter]) ifTrue: [self closeSwitcher: true].
+		^true].
+	((key == #command or: [key == #control])
+		or: [anEvent modifiers command not and: [anEvent modifiers control not]])
+			ifTrue: [self closeSwitcher: true].
+	^true
+!
+openSwitcher: delta
+	| ws view size overlay |
+	ws := world windows reject: [:each | each isOverlay].
+	ws isEmpty ifTrue: [^self].
+	world overlays isEmpty ifFalse: [world closeMenus].
+	view := WindowSwitcher on: ws.
+	view step: delta.
+	size := view preferredExtent.
+	overlay := OverlayWindow new.
+	overlay title: 'switcher'; bounds: ((world extent - size) // 2 extent: size); invoker: world activeWindow.
+	overlay content: view.
+	overlay openIn: world.
+	switcher := view
+!
+closeSwitcher: switch
+	"Close the switcher; if switch, activate (and expand) the window it selected."
+	| view w |
+	view := switcher.
+	switcher := nil.
+	view isNil ifTrue: [^self].
+	w := view selected.
+	view window isNil ifFalse: [view window close].
+	(switch and: [w notNil and: [w isOpen]]) ifFalse: [^self].
+	w isCollapsed ifTrue: [w expand].
+	world activate: w
+! !
+
+!InputDispatcher methodsFor: 'keyboard'!
+handleKey: anEvent
+	| target |
+	modifiers := anEvent modifiers.
+	(anEvent isDown and: [anEvent key = $. and: [anEvent modifiers commandKey]]) ifTrue: [^world userInterrupt].
+	(self switchWindows: anEvent) ifTrue: [^self].
+	target := world keyTarget.
+	target isNil ifFalse: [target enqueueEvent: anEvent]
+!
+handleText: anEvent
+	| target |
+	modifiers := anEvent modifiers.
+	self isSwitching ifTrue: [^self].
+	target := world keyTarget.
+	target isNil ifFalse: [target enqueueEvent: anEvent]
 ! !
