@@ -1,109 +1,241 @@
 #!/bin/sh
-# The control service's token (docs/remote.md): a request without it, or with another, is refused (code 4) and runs
-# nothing; the session's token works, also through samaltak-ctl connect --token-file (as the image shows it, in groups);
-# a wrong one makes no session; the token is in no process's command line (ps) and not in the session's log; the
-# session file is the owner's alone.
-# usage: tests/remote/auth_test.sh [image]          a headless session of its own (default: build/samaltak.image)
-#        tests/remote/auth_test.sh --session name   an open session (test-uefi: the VM on UEFI)
+# Headless auth integration, against a disposable VM only.
+# usage: tests/remote/auth_test.sh [image]  (default: build/samaltak.image)
+#        tests/remote/auth_test.sh --session name  (disposable CLI-opened UEFI guest)
 set -u
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
+umask 077
+# Never put credentials in this script's trace, even if called with sh -x.
+set +x
+TMP=$(mktemp -d) || exit 1
 CTL=tools/samaltak-ctl
-SESSIONS=${TMPDIR:-/tmp}/samaltak-ctl
-TMP=$(mktemp -d)
 own=
-if [ "${1:-}" = --session ]; then S=$2; else S=auth-test-$$; own=1; IMAGE=${1:-build/samaltak.image}; fi
+if [ "${1:-}" = --session ]; then
+  S=$2
+else
+  own=1
+  S=auth-test
+  IMAGE=${1:-build/samaltak.image}
+  export TMPDIR="$TMP"
+fi
+SESSIONS=${TMPDIR:-/tmp}/samaltak-ctl
+J=$SESSIONS/$S.json
 fails=0
+generated_pid=
+fake_pid=
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
-check() { # name expected actual
-  if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: expected [$2], got [$3]"; fi
+check() {
+  if [ "$2" = "$3" ]; then pass "$1"; else fail "$1"; fi
 }
-contains() { # name haystack needle
-  case "$2" in *"$3"*) pass "$1" ;; *) fail "$1: [$3] not in [$2]" ;; esac
+absent() {
+  if [ ! -e "$2" ]; then pass "$1"; else fail "$1"; fi
 }
-gpid=
+stop_child() {
+  kill "$1" 2>/dev/null || :
+  wait "$1" 2>/dev/null || :
+}
 cleanup() {
-  [ -n "$own" ] && $CTL --session "$S" close >/dev/null 2>&1
-  [ -n "$gpid" ] && kill -KILL "$gpid" 2>/dev/null
-  rm -f "$SESSIONS/$S-made.json"
-  rm -f "$SESSIONS/$S-remote.json" "$SESSIONS/$S-bad.json"
+  [ -z "$own" ] || "$CTL" --session "$S" close >/dev/null 2>&1
+  [ -z "$generated_pid" ] || stop_child "$generated_pid"
+  [ -z "$fake_pid" ] || stop_child "$fake_pid"
+  rm -f "$SESSIONS/$S-connected-$$.json"
   rm -rf "$TMP"
 }
 trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 if [ -n "$own" ]; then
-  $CTL --session "$S" open --headless --image "$IMAGE" >"$TMP/open" 2>&1 || { cat "$TMP/open"; echo "FAIL open"; exit 1; }
+  unset SAMALTAK_CONTROL_TOKEN SAMALTAK_CONTROL_PORT
+  "$CTL" --session "$S" open --headless --image "$IMAGE" >"$TMP/open" 2>&1 || { fail "open"; exit 1; }
 fi
-J=$SESSIONS/$S.json
-field() { node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(String(s[process.argv[2]] ?? ""))' "$J" "$1"; }
-T=$(field token)
-P=$(field port)
-check "the session has a token of 32 hex digits" "32" "$(printf %s "$T" | tr -cd 0-9a-f | wc -c | tr -d ' ')"
-check "the session file is the owner's alone" "-rw-------" "$(ls -l "$J" | cut -c1-10)"
-check "eval with the session's token" "7" "$($CTL --session "$S" eval '3 + 4')"
-
-# A request straight to the port: prints the response line.
-raw() { node -e '
-  const s = require("net").createConnection({ host: "127.0.0.1", port: +process.argv[1] });
-  let b = ""; s.setEncoding("utf8");
-  s.on("connect", () => s.write(process.argv[2] + "\n"));
-  s.on("data", d => { b += d; if (b.includes("\n")) { process.stdout.write(b.split("\n")[0]); s.end(); } });
-  s.on("error", e => { process.stdout.write("error " + e.message); });
-  setTimeout(() => { process.stdout.write("no answer"); process.exit(1); }, 20000).unref();' "$P" "$1"; }
-out=$(raw '{"id": 11, "cmd": "eval", "source": "Smalltalk at: #AuthTestRan put: true"}')
-contains "no token: refused" "$out" '"code":4'
-contains "no token: says unauthorized" "$out" 'unauthorized'
-contains "no token: answers the request's id" "$out" '"id":11'
-out=$(raw '{"id": 12, "cmd": "eval", "source": "Smalltalk at: #AuthTestRan put: true", "auth": "0123456789abcdef0123456789abcdef"}')
-contains "a wrong token: refused" "$out" '"code":4'
-out=$(raw "{\"id\": 13, \"cmd\": \"eval\", \"source\": \"Smalltalk at: #AuthTestRan put: true\", \"auth\": \"$(printf %s "$T" | cut -c1-31)\"}")
-contains "a token one short: refused" "$out" '"code":4'
-check "nothing refused ran" "false" "$($CTL --session "$S" eval 'Smalltalk includesKey: #AuthTestRan')"
-
-umask 077
-printf '0123456789abcdef0123456789abcdef\n' >"$TMP/wrong"
-out=$($CTL --session "$S-bad" connect --port "$P" --token-file "$TMP/wrong" 2>&1); code=$?
-check "connect with a wrong token: exit 1" "1" "$code"
-contains "connect with a wrong token: says unauthorized" "$out" "unauthorized"
-[ -e "$SESSIONS/$S-bad.json" ] && fail "connect with a wrong token made a session" || pass "connect with a wrong token made no session"
-out=$($CTL --session "$S-bad" connect --port "$P" --token-file "$TMP/none" 2>&1); code=$?
-check "connect without a token file: exit 1" "1" "$code"
-
-# As the image shows a token it made: groups of four.
-printf '%s\n' "$T" | sed 's/..../&-/g; s/-$//' >"$TMP/right"
-out=$($CTL --session "$S-remote" connect --port "$P" --token-file "$TMP/right" 2>&1); code=$?
-check "connect with the token, grouped: exit 0" "0" "$code"
-check "eval through the connected session" "42" "$($CTL --session "$S-remote" eval '6 * 7')"
-check "the connected session's file is the owner's alone" "-rw-------" "$(ls -l "$SESSIONS/$S-remote.json" | cut -c1-10)"
-$CTL --session "$S-remote" close >/dev/null; code=$?
-check "close of a connected session: exit 0" "0" "$code"
-check "close of a connected session leaves the image running" "9" "$($CTL --session "$S" eval '3 * 3')"
-
-ps -eo args | T="$T" awk 'index($0, ENVIRON["T"]) { found = 1 } END { exit found }' \
-  && pass "the token is in no command line (ps)" || fail "the token is on a command line (ps)"
-L=$(field log)
-if [ -n "$L" ] && [ -f "$L" ]; then
-  grep -qF "$T" "$L" && fail "the token is in the session's log $L" || pass "the token is not in the session's log"
+field() {
+  node -e '
+    const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    process.stdout.write(String(s[process.argv[2]] ?? ""));
+  ' "$J" "$1"
+}
+token=$(field token)
+port=$(field port)
+if ! printf '%s\n' "$token" | grep -Eq '^[0-9a-f]{32}$' ||
+   ! printf '%s\n' "$port" | grep -Eq '^[1-9][0-9]*$'; then
+  fail "the session has a 32-digit hex token and a port"
+  exit 1
 fi
+pass "the session has a 32-digit hex token and a port"
+mode() { ls -ld "$1" 2>/dev/null | cut -c1-10; }
+check "the open session file is owner-only" "-rw-------" "$(mode "$J")"
+if [ -n "$own" ]; then
+  check "the launcher token file is owner-only" "-rw-------" "$(mode "$SESSIONS/$S.token")"
+fi
+eval_remote() { "$CTL" --session "$S" eval "$1" 2>/dev/null; }
+check "authenticated eval" 7 "$(eval_remote '3 + 4')"
+
+no_token_in() {
+  printf '%s\n' "$token" | grep -aFq -f - "$2"
+  check "$1" 1 "$?"
+}
+if [ -n "$own" ]; then
+  # Ordinary authenticated eval and save: exercise a live save, then look for the literal
+  # token in this one image file only. This is not a general snapshot secrecy guarantee.
+  check "authenticated snapshot completes" "false" "$(eval_remote "Smalltalk snapshot: '$TMP/ordinary.image'")"
+  no_token_in "no literal session token in the ordinary snapshot" "$TMP/ordinary.image"
+  check "the live client still works after a snapshot" 8 "$(eval_remote '4 + 4')"
+fi
+
+# All five lines use the same socket: one accepted request must not authenticate later ones.
+# The dummy wrong token differs in the first digit, so it can never be the real one.
+case "$token" in
+  0*) wrong=1${token#?} ;;
+  *) wrong=0${token#?} ;;
+esac
+source='Smalltalk at: #AuthTestRan put: true'
+raw() {
+  node -e '
+    const input = require("node:fs").readFileSync(0, "utf8");
+    const socket = require("node:net").createConnection({host: "127.0.0.1", port: +process.argv[1]});
+    const count = input.split("\n").length - 1;
+    let response = "";
+    socket.setEncoding("utf8");
+    socket.setTimeout(20000, () => socket.destroy(new Error("response timeout")));
+    socket.on("connect", () => socket.write(input));
+    socket.on("data", chunk => {
+      response += chunk;
+      if (response.split("\n").length > count) {
+        process.stdout.write(response);
+        socket.destroy();
+      }
+    });
+    socket.on("error", () => { process.exitCode = 1; });
+  ' "$port"
+}
+{
+  printf '{"id":11,"cmd":"ping","auth":"%s"}\n' "$token"
+  printf '{"id":12,"cmd":"eval","source":"%s"}\n' "$source"
+  printf '{"id":13,"cmd":"eval","source":"%s","auth":"%s"}\n' "$source" "$wrong"
+  printf '{"id":14,"cmd":"eval","source":"%s","auth":"%s"}\n' "$source" "${wrong#?}"
+  printf '{"id":15,"cmd":"ping","auth":"%s"}\n' "$token"
+} | raw >"$TMP/responses"
+node -e '
+  const assert = require("node:assert/strict");
+  try {
+    const r = require("node:fs").readFileSync(0, "utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(r.map(x => x.id), [11, 12, 13, 14, 15]);
+    for (const x of [r[0], r[4]]) assert(x.ok === true && x.pong === true && x.controlAuth === 1);
+    for (const x of r.slice(1, 4)) assert(x.ok === false && x.code === 4 && typeof x.error === "string");
+  } catch (_) { process.exitCode = 1; }
+' <"$TMP/responses"
+check "authenticated ping marker and per-request refusal on one socket" 0 "$?"
+check "refused commands have no side effect" "false" "$(eval_remote 'Smalltalk includesKey: #AuthTestRan')"
+no_token_in "no actual token in the raw responses" "$TMP/responses"
+
+connected=$S-connected-$$
+CJ=$SESSIONS/$connected.json
+printf '%s\n' "$wrong" >"$TMP/wrong"
+connect() { "$CTL" --session "$connected" connect --port "$1" --token-file "$2"; }
+connect "$port" "$TMP/wrong" >"$TMP/connect" 2>&1
+check "connect with the wrong token fails with code 4" 4 "$?"
+absent "a wrong token creates no session file" "$CJ"
+connect "$port" "$TMP/none" >"$TMP/connect" 2>&1
+check "connect without a token file fails" 1 "$?"
+
+# A fake legacy control service simply returns a pong, with no marker or a string marker.
+# It listens on an ephemeral loopback port and never runs a command.
+wait_for_file() {
+  i=0
+  while [ ! -s "$1" ] && kill -0 "$2" 2>/dev/null && [ "$i" -lt 200 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  [ -s "$1" ]
+}
+for marker in missing string; do
+  rm -f "$TMP/fake-port"
+  node -e '
+    const server = require("node:net").createServer(s => {
+      s.on("error", () => {});
+      s.setEncoding("utf8");
+      let input = "";
+      s.on("data", chunk => {
+        input += chunk;
+        if (!input.includes("\n")) return;
+        const reply = {id: 1, ok: true, pong: true};
+        if (process.argv[1] === "string") reply.controlAuth = "1";
+        s.end(JSON.stringify(reply) + "\n");
+      });
+    });
+    server.listen(0, "127.0.0.1", () => process.stdout.write(String(server.address().port)));
+  ' "$marker" >"$TMP/fake-port" &
+  fake_pid=$!
+  if wait_for_file "$TMP/fake-port" "$fake_pid"; then
+    connect "$(cat "$TMP/fake-port")" "$TMP/wrong" >"$TMP/connect" 2>&1
+    check "connect refuses pong with a $marker auth marker" 1 "$?"
+    absent "a $marker marker creates no session file" "$CJ"
+  else
+    fail "start fake service"
+  fi
+  stop_child "$fake_pid"
+  fake_pid=
+done
+
+# Grouped, uppercase and with whitespace at the ends, via a private token file.
+printf '  %s  \n' "$token" | tr 'a-f' 'A-F' | sed 's/[0-9A-F]\{8\}/&-/g; s/-  $/  /' >"$TMP/right"
+connect "$port" "$TMP/right" >"$TMP/connect" 2>&1
+check "connect accepts a grouped uppercase token from file" 0 "$?"
+check "the connected session file is owner-only" "-rw-------" "$(mode "$CJ")"
+check "eval through the connected session" 42 "$("$CTL" --session "$connected" eval '6 * 7' 2>/dev/null)"
+"$CTL" --session "$connected" close >"$TMP/close" 2>&1
+check "close of a connected session succeeds" 0 "$?"
+absent "close removes the connected session file" "$CJ"
+check "close of a connected session leaves the image running" 9 "$(eval_remote '3 * 3')"
+
+if ps -ww -eo args >"$TMP/argv"; then
+  no_token_in "no token in the live host process argument listing" "$TMP/argv"
+else
+  fail "read host process argument listing"
+fi
+log=$(field log)
+no_token_in "no token in the CLI-started image log" "$log"
 
 if [ -n "$own" ]; then
-  # Started with --control and no token (as on a bare-metal machine): the image makes one and shows it once, on stdout.
-  vm/build/samaltak "$IMAGE" --headless --control --control-port 0 --control-port-file "$TMP/gport" >"$TMP/glog" 2>&1 </dev/null &
-  gpid=$!
-  i=0; until grep -q 'control: token' "$TMP/glog" 2>/dev/null && [ -s "$TMP/gport" ] || [ $i -ge 300 ]; do i=$((i + 1)); sleep 0.1; done
-  shown=$(sed -n 's/^control: token \([0-9a-f-]*\) .*/\1/p' "$TMP/glog")
-  check "a token the image made: shown in groups of four" "39" "$(printf %s "$shown" | wc -c | tr -d ' ')"
-  printf '%s\n' "$shown" >"$TMP/shown"
-  $CTL --session "$S-made" connect --port "$(cat "$TMP/gport")" --token-file "$TMP/shown" >/dev/null 2>&1
-  check "connect with the token the image showed" "#made" "$($CTL --session "$S-made" eval '#made' 2>&1)"
-  $CTL --session "$S-made" close --quit >/dev/null 2>&1
-  wait "$gpid"; check "close --quit of a connected session quits the image" "0" "$?"
-  gpid=
-  # A token too short to be a secret: the service does not listen.
-  printf 'abc\n' >"$TMP/short"
-  out=$(timeout 60 vm/build/samaltak "$IMAGE" --headless --control --control-port 0 --control-token-file "$TMP/short" --eval 1 2>&1 </dev/null)
-  contains "a short token: not listening" "$out" "control: the token has fewer than 16 characters: not listening"
+  # An unprovisioned VM generates a token, shows it once and accepts it.
+  vm/build/samaltak "$IMAGE" --headless --control --control-host 127.0.0.1 --control-port 0 \
+    --control-port-file "$TMP/generated-port" >"$TMP/generated-log" 2>&1 </dev/null &
+  generated_pid=$!
+  if wait_for_file "$TMP/generated-port" "$generated_pid" &&
+     timeout 20 sh -c 'until grep -q "^control: token " "$1"; do sleep 0.1; done' sh "$TMP/generated-log"; then
+    sed -n 's/^control: token //p' "$TMP/generated-log" >"$TMP/generated-token"
+    check "generated token is announced once in four groups" 1 \
+      "$(grep -Ecx '[0-9a-fA-F]{8}(-[0-9a-fA-F]{8}){3}' "$TMP/generated-token")"
+    connect "$(cat "$TMP/generated-port")" "$TMP/generated-token" >"$TMP/connect" 2>&1
+    check "connect accepts the generated token" 0 "$?"
+    "$CTL" --session "$connected" close --quit >"$TMP/close" 2>&1
+    check "close --quit requests VM shutdown" 0 "$?"
+    absent "close --quit removes the connected session file" "$CJ"
+    if timeout 20 sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done' sh "$generated_pid"; then
+      wait "$generated_pid"
+      check "close --quit shuts down the connected VM cleanly" 0 "$?"
+      generated_pid=
+    else
+      fail "connected VM did not quit"
+    fi
+  else
+    fail "unprovisioned VM did not start or announce a token"
+  fi
+
+  # Correct length but non-hex: invalid configuration must not enable the listener.
+  printf 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n' >"$TMP/invalid"
+  timeout 20 vm/build/samaltak "$IMAGE" --headless --control --control-host 127.0.0.1 --control-port 0 \
+    --control-port-file "$TMP/invalid-port" --control-token-file "$TMP/invalid" --eval 1 \
+    >"$TMP/invalid-log" 2>&1 </dev/null
+  status=$?
+  if [ "$status" != 124 ] && [ ! -e "$TMP/invalid-port" ] &&
+     grep -Fq 'control: expected 32 hexadecimal control token digits' "$TMP/invalid-log" &&
+     ! grep -Fq 'control: listening' "$TMP/invalid-log"; then
+    pass "an invalid configured token does not start a listener"
+  else
+    fail "an invalid configured token did not fail closed"
+  fi
 fi
 
-[ $fails -eq 0 ] && echo "auth_test: all passed" || echo "auth_test: $fails failed"
-exit $fails
+if [ "$fails" -eq 0 ]; then echo "auth_test: all passed"; else echo "auth_test: $fails failed"; exit 1; fi

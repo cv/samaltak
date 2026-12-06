@@ -15,19 +15,25 @@ plotRows
 
 !SystemMonitorAllocChart methodsFor: 'painting'!
 paintColumn: x index: k from: t0 to: t1
-	| sum weight scavenges pause fulls h area row s0 ink hgt |
+	| data serial idx s o sum weight scavenges pause fulls h area row s0 ink hgt |
 	sum := 0.
 	weight := 0.
 	scavenges := 0.
 	pause := 0.
 	fulls := 0.
-	self data from: t0 to: t1 do: [:s :o |
-		sum := sum + (s allocationRate * o).
-		weight := weight + o.
-		(s time >= t0 and: [s time < t1]) ifTrue: [
-			scavenges := scavenges + s scavenges.
-			fulls := fulls + s fullGCs.
-			pause := pause + s gcMicros]].
+	data := self data.
+	serial := data serial.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial and: [(s := data sampleAt: idx) start < t1]] whileTrue: [
+		o := (s time min: t1) - (s start max: t0).
+		o > 0 ifTrue: [
+			sum := sum + (s allocationRate * o).
+			weight := weight + o.
+			(s time >= t0 and: [s time < t1]) ifTrue: [
+				scavenges := scavenges + s scavenges.
+				fulls := fulls + s fullGCs.
+				pause := pause + s gcMicros]].
+		idx := idx + 1].
 	h := form height.
 	area := self plotRows.
 	s0 := scale rounded max: 1.
@@ -42,7 +48,9 @@ paintColumn: x index: k from: t0 to: t1
 	self fill: x from: area to: h pixel: (colors at: #paper).
 	self fill: x from: area to: area + 1 pixel: (colors at: #hair).
 	fulls > 0 ifTrue: [
-		^#(0 1) do: [:dx | self fill: x - dx \\ form width from: area + s0 to: h pixel: ink]].
+		self fill: x from: area + s0 to: h pixel: ink.
+		self fill: x - 1 \\ form width from: area + s0 to: h pixel: ink.
+		^self].
 	scavenges > 0 ifTrue: [
 		hgt := ((pause / 20000.0 min: 1.0) sqrt * (h - area - s0)) rounded max: 2 * s0.
 		self fill: x from: h - hgt to: h pixel: (colors at: #scavenge)]

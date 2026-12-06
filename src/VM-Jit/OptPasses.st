@@ -1,11 +1,11 @@
 OptModule subclass: #OptPasses
-	instanceVariableNames: 'ir psOrder psOrderCount psVisitMark psWorkList psIdom psPre psPost psChild psSibling psHeads psChain psUnboxOff psUnboxed psTwin psLoopOuter psMemEnd psMemMark psMemKill psCounted psAffine psTPhi psTLo psTHi psTCount psRLo psRHi psILo psIHi psCHi psCStep psCHead psCLimit psCCond psLoopK psLoopConst psLoopCap psEscOf psEscNode psEscGone psEscCount psEscPos psEscEnd psEscCur psEscClone psEscStamp psEscVersion psEscVobj psEscPhi psEscPhiField psEscPhiCount psEscNil psEscEntry psEscEstStates psEscEstOps psEscReplaced psEscFields psEscCls psEscKind psEscFeeds psEscMergeIn psEscUseStates psEscUseOps psEscUseNodes psUntag psConv psTagOf'
+	instanceVariableNames: 'ir psOrder psOrderCount psVisitMark psWorkList psIdom psPre psPost psChild psSibling psHeads psChain psUnboxOff psUnboxed psTwin psLoopOuter psMemEnd psMemMark psMemKill psCounted psAffine psTPhi psTLo psTHi psTCount psRLo psRHi psILo psIHi psCHi psCStep psCHead psCLimit psCCond psLoopK psLoopConst psLoopCap psEscOf psEscNode psEscGone psEscCount psEscPos psEscEnd psEscCur psEscClone psEscStamp psEscVersion psEscVobj psEscPhi psEscPhiField psEscPhiCount psEscNil psEscEntry psEscEstStates psEscEstOps psEscReplaced psEscFields psEscCls psEscKind psEscFeeds psEscMergeIn psEscUseStates psEscUseOps psEscUseNodes psUntag psConv psTagOf snapshotMode'
 	classVariableNames: ''
 	package: 'VM-Jit'!
 
 OptPasses comment: 'Passes over the IR (OptIR) after it is built: operands resolved through replaced nodes, trivial phis removed, unreachable blocks and unused pure nodes dropped, critical edges split, the blocks ordered (reverse postorder, the order code is emitted in).
 
-They may run on the helper thread (OptRuntime>>backEnd:, docs/jit.md Background compilation) while the VM runs Smalltalk: read nothing of the heap, the type feedback or the runtime but through the IR (its snapshot: OptIR>>flagsAtAct:pc:, constClassOf:, smallFloatClass; flags are fine).'!
+They may run on the optimizer worker (OptRuntime>>bgRequest:lower:, docs/jit.md Background compilation) while the VM runs Smalltalk: in snapshot mode (useSnapshot:) they read nothing of the heap or the type feedback but through the IR''s snapshot (OptIR>>snapshotPassInputsUnbox:: passFlagsAt:pc:, constantClass:, smallFloatClass, passUnbox, passGvn, passHoist).'!
 
 !OptPasses class methodsFor: 'declaring'!
 declarations
@@ -18,7 +18,7 @@ declarations
 		(psEscClone 'int32_t[OPT_MAX_STATES]') (psEscStamp 'int32_t[OPT_MAX_STATES]') (psEscVersion int32_t) (psEscVobj int32_t) (psEscPhi 'int32_t[16384]') (psEscPhiField 'int32_t[16384]') (psEscPhiCount int32_t)
 		(psEscNil int32_t) (psEscEntry int32_t) (psEscEstStates 'int64_t[64]') (psEscEstOps 'int64_t[64]') (psEscReplaced int32_t)
 		(psEscFields 'int32_t[64]') (psEscCls 'uint64_t[64]') (psEscKind 'uint8_t[64]') (psEscFeeds 'int32_t[64]') (psEscMergeIn 'int32_t[16384]') (psEscUseStates int64_t) (psEscUseOps int64_t) (psEscUseNodes int64_t)
-		(psUntag 'uint8_t[OPT_MAX_NODES]') (psConv 'int32_t[OPT_MAX_NODES]') (psTagOf 'int32_t[OPT_MAX_NODES]'))
+		(psUntag 'uint8_t[OPT_MAX_NODES]') (psConv 'int32_t[OPT_MAX_NODES]') (psTagOf 'int32_t[OPT_MAX_NODES]') (snapshotMode bool))
 ! !
 
 !OptPasses methodsFor: 'accessing'!
@@ -28,6 +28,28 @@ orderCount
 unboxOff: aBoolean
 	"Compile without unboxPhis (a compilation it made fail is tried again so)."
 	psUnboxOff := aBoolean
+!
+useSnapshot: aBoolean
+	snapshotMode := aBoolean
+!
+passUnbox
+	^snapshotMode ifTrue: [ir passUnbox] ifFalse: [psUnboxOff not and: [runtime flag: runtime unboxFlag]]
+!
+passGvn
+	^snapshotMode ifTrue: [ir passGvn] ifFalse: [runtime flag: runtime gvnFlag]
+!
+passHoist
+	^snapshotMode ifTrue: [ir passHoist] ifFalse: [runtime flag: runtime hoistFlag]
+!
+passFlagsAt: a pc: pc
+	<function>
+	<returns: 'uint32_t'>
+	^snapshotMode
+		ifTrue: [ir passFlagsAt: a pc: pc]
+		ifFalse: [feedback flagsAt: (ir act: a) method pc: pc]
+!
+smallFloatClass
+	^snapshotMode ifTrue: [ir smallFloatClass] ifFalse: [memory clsSmallfloat]
 !
 unboxed
 	"unboxPhis made a twin in this compilation."
@@ -62,7 +84,7 @@ cleanup: entry
 	self forwardUnboxes.
 	self resolveOperands.
 	psUnboxed := false.
-	(psUnboxOff not and: [runtime flag: runtime unboxFlag]) ifTrue: [
+	self passUnbox ifTrue: [
 		self unboxPhis.
 		self dropBoxes.
 		self resolveOperands].
@@ -70,27 +92,27 @@ cleanup: entry
 	self splitCriticalEdges.
 	ir full ifTrue: [^self].
 	self computeOrder: entry.
-	((runtime flag: runtime gvnFlag) or: [runtime flag: runtime hoistFlag]) ifTrue: [self dominators: entry].
-	(runtime flag: runtime hoistFlag) ifTrue: [self hoistReceiverGuards: entry].
-	(runtime flag: runtime gvnFlag) ifTrue: [
+	(self passGvn or: [self passHoist]) ifTrue: [self dominators: entry].
+	self passHoist ifTrue: [self hoistReceiverGuards: entry].
+	self passGvn ifTrue: [
 		self valueNumbers.
 		"a load forwarded to the SmallInteger stored: its guard goes"
 		self dropIntChecks.
 		self resolveOperands].
 	self ranges.
-	(runtime flag: runtime hoistFlag) ifTrue: [
+	(self passHoist) ifTrue: [
 		self hoistGuards.
 		"what loops' phis replaced, and the guards of SmallIntegers that leaves"
 		self dropIntChecks.
 		self resolveOperands.
 		"what moved before a loop may be what was there (an invariant load and its guard)"
-		(runtime flag: runtime gvnFlag) ifTrue: [
+		self passGvn ifTrue: [
 			self valueNumbers.
 			"a load forwarded to the SmallInteger stored: its guard goes"
 			self dropIntChecks.
 			self resolveOperands]].
 	ir full ifTrue: [^self].
-	(runtime flag: runtime hoistFlag) ifTrue: [self pollsAtHeads].
+	self passHoist ifTrue: [self pollsAtHeads].
 	self unboxStates.
 	self countUses.
 	self removeDead.
@@ -328,12 +350,12 @@ floatGuardOf: v
 	| n g |
 	n := (ir block: ir osrEntry) first.
 	[n >= 0] whileTrue: [
-		((ir node: n) op asInt32 = O_GUARDCLASS and: [(ir node: n) a = v and: [(ir node: n) aux = ir smallFloatClass asInt64]]) ifTrue: [^n].
+		((ir node: n) op asInt32 = O_GUARDCLASS and: [(ir node: n) a = v and: [(ir node: n) aux = self smallFloatClass asInt64]]) ifTrue: [^n].
 		n := (ir node: n) next].
 	g := ir newNode: O_GUARDCLASS rep: R_OOP.
 	ir full ifTrue: [^-1].
 	(ir node: g) a: v.
-	(ir node: g) aux: ir smallFloatClass asInt64.
+	(ir node: g) aux: self smallFloatClass asInt64.
 	(ir node: g) state: ir osrState.
 	(ir node: g) flags: NF_GUARD.
 	(ir node: g) tkind: T_FLOAT.
@@ -604,7 +626,7 @@ sinks: p into: n operand: i
 	st := ir state: nd state.
 	"a block's ^ (inlined in its home method): deoptimized there, the unit would not be optimized again"
 	(op = O_RETURN and: [st parent >= 0]) ifTrue: [^false].
-	((ir flagsAtAct: st act pc: st pc) bitAnd: feedback deoptOther) = 0 ifFalse: [^false].
+	((self passFlagsAt: st act pc: st pc) bitAnd: feedback deoptOther) = 0 ifFalse: [^false].
 	b := (ir node: p) block.
 	h := (ir block: b) loop.
 	(ir node: p) op asInt32 = O_PHI
@@ -805,9 +827,11 @@ valueNumbers
 						stores at: nd aux put: n]
 					ifFalse: [mem := stamp]].
 			(self isNumbered: nd) ifTrue: [
-				"loads: only since the last safepoint or store that may have written the field"
-				nd op asInt32 = O_LOADFIELD ifTrue: [
-					nd aux2: ((nd aux >= 0 and: [nd aux < 64 and: [(fields at: nd aux) > mem]]) ifTrue: [fields at: nd aux] ifFalse: [mem])].
+				"loads: only since the last safepoint or store that may have written the field; identity/class ops: only since the last safepoint (becomeForward: may extend a forwarder chain)"
+				nd op asInt32 = O_LOADFIELD
+					ifTrue: [nd aux2: ((nd aux >= 0 and: [nd aux < 64 and: [(fields at: nd aux) > mem]]) ifTrue: [fields at: nd aux] ifFalse: [mem])]
+					ifFalse: [
+						(nd op asInt32 = O_EQ or: [nd op asInt32 = O_NE or: [nd op asInt32 = O_CLASSOF or: [nd op asInt32 = O_CLASSIS]]]) ifTrue: [nd aux2: mem]].
 				h := self hashOf: nd.
 				found := -1.
 				"a load of the field the last store wrote, into the same object, nothing that may write it between: the value stored"
@@ -877,7 +901,7 @@ hoistReceiverGuards: entry
 	0 to: ir nodeCount - 1 do: [:m |
 		nd := ir node: m.
 		(nd op asInt32 = O_GUARDCLASS and: [nd block >= 0 and: [nd block ~= entry and: [(ir resolve: nd a) = rcv]]]) ifTrue: [
-			((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) ~= 0 ifTrue: [^self].
+			((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) ~= 0 ifTrue: [^self].
 			(cls ~= 0 and: [cls ~= nd aux]) ifTrue: [^self].
 			cls := nd aux]].
 	cls = 0 ifTrue: [^self].
@@ -959,7 +983,7 @@ mutabilityOutOf: h entry: entry index: index
 	0 to: ir nodeCount - 1 do: [:m |
 		nd := ir node: m.
 		op := nd op asInt32.
-		(((op = O_INDEXSTORE and: [(nd flags bitAnd: NF_MUTABLE) = 0]) or: [op = O_STOREFIELD and: [nd state >= 0]]) and: [nd block >= 0 and: [(self block: nd block isIn: h) and: [((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]]) ifTrue: [
+		(((op = O_INDEXSTORE and: [(nd flags bitAnd: NF_MUTABLE) = 0]) or: [op = O_STOREFIELD and: [nd state >= 0]]) and: [nd block >= 0 and: [(self block: nd block isIn: h) and: [((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]]) ifTrue: [
 			x := ir resolve: nd a.
 			((self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ]) ifTrue: [
 				g := -1.
@@ -1012,7 +1036,7 @@ headBoundsOutOf: h entry: entry index: index
 		nd := ir node: m.
 		((nd op asInt32 = O_INDEXLOAD or: [nd op asInt32 = O_INDEXSTORE]) and: [nd block >= 0 and: [(nd flags bitAnd: NF_NOBOUNDS) = 0 and: [(self dominates: body block: nd block) and: [self isPhi: phi plusOne: (ir resolve: nd b)]]]]) ifTrue: [
 			x := ir resolve: nd a.
-			((self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]) ifTrue: [
+			((self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]) ifTrue: [
 				s < 0 ifTrue: [
 					s := self state: hb entryState enteredFrom: index of: h.
 					ir full ifTrue: [^self].
@@ -1056,7 +1080,7 @@ rangeBoundsOutOf: h entry: entry index: index
 		((nd op asInt32 = O_INDEXLOAD or: [nd op asInt32 = O_INDEXSTORE]) and: [nd block >= 0 and: [(nd flags bitAnd: NF_NOBOUNDS) = 0 and: [self block: nd block isIn: h]]]) ifTrue: [
 			i := ir node: (ir resolve: nd b).
 			x := ir resolve: nd a.
-			(i lo >= 1 and: [i hi < 16r40000000 and: [(self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]]]) ifTrue: [
+			(i lo >= 1 and: [i hi < 16r40000000 and: [(self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0]]]]) ifTrue: [
 				s < 0 ifTrue: [
 					s := self state: (ir block: h) entryState enteredFrom: index of: h.
 					ir full ifTrue: [^self]].
@@ -1100,7 +1124,7 @@ promoteOuterTempsOf: h entry: entry index: index latch: latch
 			"a field: no store of an outer temp in the loop (a Context's slots are fields)"
 			nd op asInt32 = O_STOREFIELD ifTrue: [
 				0 to: ir nodeCount - 1 do: [:j | ((ir node: j) block >= 0 and: [(ir node: j) op asInt32 = O_OUTERSTORE and: [self block: (ir node: j) block isIn: h]]) ifTrue: [ok := false]]].
-			(ok and: [ld >= 0 and: [((ir flagsAtAct: (ir node: ld) bcact pc: (ir node: ld) bcpc) bitAnd: feedback deoptHoisted) = 0]]) ifTrue: [
+			(ok and: [ld >= 0 and: [((self passFlagsAt: (ir node: ld) bcact pc: (ir node: ld) bcpc) bitAnd: feedback deoptHoisted) = 0]]) ifTrue: [
 				s < 0 ifTrue: [
 					s := self state: (ir block: h) entryState enteredFrom: index of: h.
 					ir full ifTrue: [^self]].
@@ -1213,7 +1237,7 @@ boundsOutOf: h entry: entry index: index
 		nd := ir node: m.
 		((nd op asInt32 = O_INDEXLOAD or: [nd op asInt32 = O_INDEXSTORE]) and: [nd block >= 0 and: [(nd flags bitAnd: NF_NOBOUNDS) = 0 and: [self block: nd block isIn: h]]]) ifTrue: [
 			x := ir resolve: nd a.
-			((self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0 and: [self affine: (ir resolve: nd b) of: h]]]) ifTrue: [
+			((self isBefore: x loop: h) and: [(ir node: x) tkind asInt32 = T_OBJ and: [((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0 and: [self affine: (ir resolve: nd b) of: h]]]) ifTrue: [
 				q := psAffine at: 0.
 				c := psAffine at: 1.
 				e := q = phi ifTrue: [step] ifFalse: [self inductionStep: q of: h index: index].
@@ -1495,7 +1519,7 @@ isHoistable: n outOf: h
 			b := (ir node: nd a) block.
 			b < 0 ifTrue: [^false].
 			(self dominates: h block: b) ifTrue: [^false]].
-	^((ir flagsAtAct: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0
+	^((self passFlagsAt: nd bcact pc: nd bcpc) bitAnd: feedback deoptHoisted) = 0
 !
 isInvariantFieldLoad: n of: h
 	"n loads a field of an object from before loop h, and no turn of the loop writes that field of an object that may be it (a store into it, unless both classes are known and differ; a send, or a store into an outer temp, may write anything)."
@@ -1526,7 +1550,7 @@ knownClassOf: v
 	<returns: 'oop'>
 	| nd |
 	nd := ir node: v.
-	nd op asInt32 = O_CONST ifTrue: [^ir constClassOf: v].
+	nd op asInt32 = O_CONST ifTrue: [^snapshotMode ifTrue: [ir constantClass: v] ifFalse: [self classOf: nd aux asUInt64]].
 	(nd tkind asInt32 = T_OBJ and: [nd tcls ~= 0]) ifTrue: [^nd tcls].
 	^0
 !
@@ -1594,7 +1618,7 @@ rangesOfLoop: h
 	(entries = 1 and: [hb npreds = 2]) ifFalse: [index := -1].
 	counter := -1.
 	index >= 0 ifTrue: [counter := self counterOf: h index: index].
-	canGuard := index >= 0 and: [(runtime flag: runtime hoistFlag) and: [(ir block: entry) succ1 < 0 and: [hb entryState >= 0]]].
+	canGuard := index >= 0 and: [self passHoist and: [(ir block: entry) succ1 < 0 and: [hb entryState >= 0]]].
 	psCHi := VM_INT_MAX.
 	t0 := -1.
 	c := 1.
@@ -1902,7 +1926,7 @@ rangeGuard: a atMost: b for: m in: entry state: s
 !
 isMarked: m
 	"A guard moved out of a loop has failed at node m's send."
-	^((ir flagsAtAct: (ir node: m) bcact pc: (ir node: m) bcpc) bitAnd: feedback deoptHoisted) ~= 0
+	^((self passFlagsAt: (ir node: m) bcact pc: (ir node: m) bcpc) bitAnd: feedback deoptHoisted) ~= 0
 !
 constantInt: k in: entry
 	"A constant SmallInteger k, at the end of block entry."
@@ -2125,7 +2149,7 @@ hashOf: nd
 	^(((((nd op asInt64 * 31 + nd a) * 31 + nd b) * 31 + nd aux) * 31 + nd aux2) * 31 + nd tcls asInt64) asUInt64 >> 3 bitAnd: 4095
 !
 same: x as: y
-	^x op = y op and: [x a = y a and: [x b = y b and: [x aux = y aux and: [x aux2 = y aux2 and: [x tcls = y tcls and: [x tkind = y tkind]]]]]]
+	^x op = y op and: [x a = y a and: [x b = y b and: [x aux = y aux and: [x aux2 = y aux2 and: [x tcls = y tcls and: [x tkind = y tkind and: [(x flags bitAnd: NF_FOLLOW) = (y flags bitAnd: NF_FOLLOW)]]]]]]]
 !
 computeOrder: entry
 	"Reverse postorder from entry (iterative depth-first search); block rpo numbers, -1 if unreachable."

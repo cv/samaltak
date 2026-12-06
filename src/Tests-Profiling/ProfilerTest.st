@@ -133,6 +133,22 @@ testHandOversArmNoTimerPerSwitch
 	 done wait] ensure: [running ifTrue: [Profiler default start]].
 	self assert: arms < 1000 description: [arms printString, ' timer arms in 20,000 switches']
 !
+testStackRingRecordDoesNotAllocate
+	| running ring proc before allocated |
+	running := Profiler default isRunning.
+	Profiler default stop.
+	proc := [Semaphore new wait] fork.
+	Processor yield.
+	[ring := self smallRing.
+	 1 to: 500 do: [:i | ring record: proc flags: 0].
+	 before := Smalltalk vm statistics bytesAllocated.
+	 1 to: 200 do: [:i | ring record: proc flags: 0].
+	 allocated := Smalltalk vm statistics bytesAllocated - before]
+		ensure: [
+			proc terminate.
+			running ifTrue: [Profiler default start]].
+	self assert: allocated < 2048 description: [allocated printString, ' bytes allocated for 200 StackRing records']
+!
 testAlwaysOn
 	| profiler t0 profile |
 	profiler := Profiler default.

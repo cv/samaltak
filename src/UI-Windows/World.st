@@ -1,6 +1,6 @@
 Object subclass: #World
-	instanceVariableNames: 'displayWindow extent scale windows overlays activeWindow compositor dispatcher topBar toasts tooltip lock windowCounter closingWindows needsFrame remotePointer hidden imageName clipboardText running curtain closingFrontWindows stopped'
-	classVariableNames: 'All Current Made HelpHandler UserInterruptHandler WorldMenuBuilder QuitHandler PresentsContinuously'
+	instanceVariableNames: 'displayWindow extent bounds scale windows overlays activeWindow compositor dispatcher topBar toasts tooltip lock windowCounter closingWindows needsFrame remotePointer hidden imageName clipboardText running curtain closingFrontWindows stopped resizingSince'
+	classVariableNames: 'All Current Made HelpHandler UserInterruptHandler WorldMenuBuilder QuitHandler PresentsContinuously SkipQuitFade'
 	package: 'UI-Windows'!
 
 World comment: 'I am the desktop: the host window (a DisplayWindow), the halftone desk, the windows (z-order, front to back), the active window, the top bar, and the overlays (menus, toasts, the tooltip, the remote pointer). The Compositor (priority 70, vsync) draws me; the InputDispatcher (priority 60) routes input and moves and resizes windows. World current is the running one (an application''s other host windows are Worlds of their own: World all).
@@ -18,6 +18,7 @@ setDisplayWindow: aDisplayWindow hidden: aBoolean
 	displayWindow := aDisplayWindow.
 	hidden := aBoolean.
 	extent := aDisplayWindow extent.
+	bounds := 0 @ 0 extent: extent.
 	scale := aDisplayWindow scale.
 	windows := #().
 	overlays := #().
@@ -40,7 +41,8 @@ extent
 	^extent
 !
 bounds
-	^0 @ 0 extent: extent
+	(bounds notNil and: [bounds corner = extent]) ifTrue: [^bounds].
+	^bounds := 0 @ 0 extent: extent
 !
 desktopBounds
 	"The desk below the top bar."
@@ -233,6 +235,10 @@ windowsInPaintOrder
 				ifTrue: [order add: w]
 				ifFalse: [order add: w beforeIndex: index]]].
 	^order
+!
+windowsInPaintOrderDo: aBlock
+	closingWindows isEmpty ifTrue: [^windows reverseDo: aBlock].
+	self windowsInPaintOrder do: aBlock
 ! !
 
 !World methodsFor: 'overlays'!
@@ -317,8 +323,12 @@ quitRequested
 	^self quitProcess
 !
 processQuitRequested
-	"The process was asked to quit (SIGTERM, SIGINT, the session ending)."
-	^self quitProcess
+	"The recording clock can pause during shutdown. Skip the fade even if another World receives the quit."
+	| previous |
+	Smalltalk vm isOnWorkClock ifFalse: [^self quitProcess].
+	previous := SkipQuitFade.
+	SkipQuitFade := true.
+	^[self quitProcess] ensure: [SkipQuitFade := previous]
 !
 quitProcess
 	QuitHandler isNil ifFalse: [^QuitHandler cull: self].
@@ -327,13 +337,27 @@ quitProcess
 
 !World methodsFor: 'host window'!
 hostResized: aPoint
-	extent := displayWindow extent.
+	extent := aPoint.
+	bounds := 0 @ 0 extent: extent.
 	windows do: [:w |
 		| b |
 		b := w bounds.
 		(b top > (extent y - 26) or: [b left > (extent x - 60)]) ifTrue: [
 			w moveTo: ((b left min: extent x - 60) max: 60 - b width) @ ((b top min: extent y - 26) max: topBar height)]].
 	self changed
+!
+awaitsResize
+	"Whether the compositor should hold the frame: a window was resized and has not drawn its new size yet. At most 100 ms."
+	| now waiting |
+	waiting := false.
+	1 to: windows size do: [:i | | w list |
+		w := windows at: i.
+		list := w layer contentList.
+		(list notNil and: [list extent ~= w extent]) ifTrue: [waiting := true]].
+	waiting ifFalse: [resizingSince := nil. ^false].
+	now := Time millisecondClockValue.
+	resizingSince isNil ifTrue: [resizingSince := now].
+	^now - resizingSince < 100
 !
 debugged: aProcess changed: aSymbol
 	"DebugSession process listener: a debugger holds aProcess (#held) or let it go (#released). If it is my compositor's or input dispatcher's, a stand-in runs meanwhile (StandIn)."
@@ -465,6 +489,7 @@ showRestartSplash
 !
 leave
 	"Before the VM goes away (a quit, the exec of a rebuilt VM): the screen fades to black; answer once it was shown. Not when nobody can see it (hidden and not recorded)."
+	SkipQuitFade == true ifTrue: [^self].
 	(running not or: [compositor isNil or: [hidden and: [compositor recorder isNil]]]) ifTrue: [^self].
 	curtain := WorldCurtain leaving: self.
 	self changed.
@@ -573,6 +598,10 @@ allDo: aBlock
 restyleAll
 	"Drawing code or the look changed: every running World draws anew."
 	self allDo: [:world | world restyle]
+!
+systemAppearance
+	"#dark or #light, as the host system shows its windows (macOS); nil where it does not tell."
+	^DisplayWindow systemAppearance
 !
 current: aWorld
 	"Make aWorld the World windows open in (nil: none). A stopped World is never made current: the World that runs instead is (current)."

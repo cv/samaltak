@@ -473,16 +473,15 @@ mapForPerf: path
 	<var: #path type: 'const char *'>
 ! !
 
-!UefiJitPlatform methodsFor: 'helper thread'!
-jitThreadsAvailable
-	"No threads: the optimizing tier compiles on the VM's thread."
-	<export>
-	^false
-!
-jitStartThread: fn
+!UefiJitPlatform methodsFor: 'worker'!
+jitWorkerStart: fn
 	<export>
 	<var: #fn type: 'void *(*)(void *)'>
+	<returns: 'bool'>
 	^false
+!
+jitWorkerJoin
+	<export>
 !
 jitWorkerLock
 	<export>

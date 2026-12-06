@@ -1,5 +1,5 @@
 Object subclass: #DisplayWindow
-	instanceVariableNames: 'window swapchain surface renderer fresh swapValid keepsContents presented presentedValid'
+	instanceVariableNames: 'window swapchain surface renderer fresh swapValid keepsContents presented presentedValid blitRect'
 	classVariableNames: ''
 	package: 'Graphics-Canvas'!
 
@@ -69,6 +69,14 @@ extent: aPoint
 	"Resize the host window to aPoint points; answer whether it did."
 	^window extent: aPoint
 !
+background: aColor
+	"What the host window shows where no frame is drawn."
+	window background: aColor
+!
+minimumExtent: aPoint
+	"Keep the host window at least aPoint points, also when the user resizes it."
+	window minimumExtent: aPoint
+!
 hidden: aBoolean
 	"Hidden or shown when my host window opens next (after an image restart)."
 	window hidden: aBoolean
@@ -105,6 +113,7 @@ show: aDisplayList clear: aColorOrNil damage: aDamageRegionOrNil overlay: anOver
 			scissors isEmpty ifFalse: [
 				aColorOrNil isNil ifFalse: [renderer fill: scissors color: aColorOrNil into: target texture commandBuffer: cmd].
 				renderer render: aDisplayList into: target texture clear: nil commandBuffer: cmd within: scissors]].
+	window presenting: aDisplayList extent.
 	fresh := false.
 	blits := full ifFalse: [self blitsOf: aDamageRegionOrNil and: overlayDamageOrNil].
 	shown := self drawOverlay: anOverlayOrNil over: target blits: blits commandBuffer: cmd.
@@ -164,7 +173,9 @@ blitWhole: aSurface to: swap commandBuffer: cmd
 	((w - swap width) abs <= 2 and: [(h - swap height) abs <= 2]) ifFalse: [^cmd blit: aSurface texture to: swap].
 	w := w min: swap width.
 	h := h min: swap height.
-	cmd blit: aSurface texture rect: {0. 0. w. h} to: swap rect: {0. 0. w. h} linear: false
+	blitRect isNil ifTrue: [blitRect := Array new: 4 withAll: 0].
+	blitRect at: 3 put: w; at: 4 put: h.
+	cmd blit: aSurface texture rect: blitRect to: swap rect: blitRect linear: false
 !
 close
 	surface isNil ifFalse: [surface release. surface := nil].
@@ -225,4 +236,12 @@ clipboard: aString
 !
 clipboardData: mime
 	^HostWindow clipboardData: mime
+!
+systemAppearance
+	"#dark or #light, as the system shows its windows; nil if it does not tell."
+	^HostWindow systemAppearance
+!
+desktopArea
+	"The part of the primary display that docked bars leave free (points), or nil."
+	^HostWindow desktopArea
 ! !

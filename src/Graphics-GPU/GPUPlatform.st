@@ -209,11 +209,30 @@ window: window title: aString
 window: window width: w height: h
 	^self display window: window width: w height: h
 !
+window: window background: rgb
+	^self display window: window background: rgb
+!
+window: window minimumWidth: w height: h
+	^self display window: window minimumWidth: w height: h
+!
+window: window presentingWidth: w height: h
+	^self display window: window presentingWidth: w height: h
+!
 window: window x: x y: y
 	^self display window: window x: x y: y
 !
 window: window opacity: permille
 	^self display window: window opacity: permille
+!
+cornerRadiusOf: window
+	^self display cornerRadiusOf: window
+!
+systemTheme
+	^self display systemTheme
+!
+desktopArea
+	"The part of the primary display that docked bars (the menu bar, the Dock) leave free, a Rectangle in points from the top left of the screen; nil where the display cannot tell."
+	^self display desktopArea
 !
 window: window icon: aByteArray width: w
 	^self display window: window icon: aByteArray width: w

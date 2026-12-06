@@ -96,10 +96,21 @@ Uint32 desktop_moved_event(void)
     return moved_event_type();
 }
 
+/* LinuxPlatformHost>>desktopWindowCornerRadius: */
+int desktop_window_corner_radius(SDL_Window *sw)
+{
+    return 0;
+}
+
 /* LinuxPlatformHost>>environment */
 char **environment(void)
 {
     return environ;
+}
+
+/* LinuxPlatformHost>>eventsPumped */
+void events_pumped(void)
+{
 }
 
 /* LinuxPlatformHost>>moveDesktopWindow:x:y: */
@@ -128,6 +139,23 @@ SDL_Window *open_desktop_window(char *title, int32_t w, int32_t h, SDL_WindowFla
     return open_surface(title, w, h, flags);
 }
 
+/* LinuxPlatformHost>>ownsSizeOf: */
+bool owns_size_of(SDL_Window *sw)
+{
+    return false;
+}
+
+/* LinuxPlatformHost>>presenting:width:height: */
+void platform_host_presenting(SDL_Window *sw, int w, int h)
+{
+}
+
+/* LinuxPlatformHost>>pumpEvents */
+void pump_events(void)
+{
+    SDL_PumpEvents();
+}
+
 /* LinuxPlatformHost>>raiseDesktopWindow: */
 bool raise_desktop_window(SDL_Window *sw)
 {
@@ -140,10 +168,22 @@ bool resize_desktop_window(SDL_Window *sw, int32_t w, int32_t h)
     return resize_surface(sw, w, h);
 }
 
+/* LinuxPlatformHost>>run: */
+void platform_host_run(void (*entry)(void))
+{
+    entry();
+}
+
 /* LinuxPlatformHost>>setDesktopWindowOpacity:permille: */
 bool set_desktop_window_opacity(SDL_Window *sw, int32_t permille)
 {
     return set_surface_opacity(sw, permille);
+}
+
+/* LinuxPlatformHost>>setWindowBackground:rgb: */
+bool set_window_background(SDL_Window *sw, uint32_t rgb)
+{
+    return false;
 }
 
 /* LinuxPlatformHost>>shaderFormats */
@@ -156,6 +196,11 @@ SDL_GPUShaderFormat shader_formats(void)
 void socket_opened(int fd)
 {
     signal(SIGPIPE, SIG_IGN);
+}
+
+/* LinuxPlatformHost>>submitted */
+void submitted(void)
+{
 }
 
 /* LinuxPlatformHost>>utf8Ctype */
@@ -247,6 +292,18 @@ bool vsync_start(void)
 void vsync_stop(void)
 {
     atomic_store_explicit(&vsync_on, false, memory_order_relaxed);
+}
+
+/* LinuxPlatformHost>>waitEvents: */
+void wait_events(int32_t ms)
+{
+    SDL_WaitEventTimeout((SDL_Event *)NULL, ms);
+}
+
+/* LinuxPlatformHost>>wheelPointScale */
+double wheel_point_scale(void)
+{
+    return 0.0;
 }
 
 #endif

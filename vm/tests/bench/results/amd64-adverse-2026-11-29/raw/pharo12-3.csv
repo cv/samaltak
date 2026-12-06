@@ -1,0 +1,135 @@
+# awfy 2026-11-29 04:36 vm=/workspace/home/.cache/pharo12/pharo-vm/pharo image=/workspace/home/.cache/pharo12/Pharo.image vm-args='' iterations=15
+# run AdvIdWindow inner=1
+AdvIdWindow,1,3843
+AdvIdWindow,2,3713
+AdvIdWindow,3,13230
+AdvIdWindow,4,3657
+AdvIdWindow,5,12785
+AdvIdWindow,6,3628
+AdvIdWindow,7,3536
+AdvIdWindow,8,12686
+AdvIdWindow,9,3528
+AdvIdWindow,10,3588
+AdvIdWindow,11,12884
+AdvIdWindow,12,3517
+AdvIdWindow,13,3560
+AdvIdWindow,14,12744
+AdvIdWindow,15,3588
+# stats AdvIdWindow fullGCs=0 fullGCMilliseconds=0 scavenges=5 scavengeMilliseconds=46 bytesAllocated=80872064 cogMethods=119 cogMethodMs=1 cogBlocks=16 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvIdWindow 100487 us
+# run AdvRemoveInOrder inner=1
+AdvRemoveInOrder,1,2815
+AdvRemoveInOrder,2,2684
+AdvRemoveInOrder,3,2520
+AdvRemoveInOrder,4,12349
+AdvRemoveInOrder,5,2742
+AdvRemoveInOrder,6,2557
+AdvRemoveInOrder,7,11510
+AdvRemoveInOrder,8,2626
+AdvRemoveInOrder,9,2602
+AdvRemoveInOrder,10,2610
+AdvRemoveInOrder,11,11624
+AdvRemoveInOrder,12,2618
+AdvRemoveInOrder,13,2570
+AdvRemoveInOrder,14,2560
+AdvRemoveInOrder,15,12282
+# stats AdvRemoveInOrder fullGCs=0 fullGCMilliseconds=0 scavenges=4 scavengeMilliseconds=37 bytesAllocated=59590912 cogMethods=119 cogMethodMs=1 cogBlocks=16 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvRemoveInOrder 76669 us
+# run AdvDenseIds inner=1
+AdvDenseIds,1,9078
+AdvDenseIds,2,8643
+AdvDenseIds,3,8794
+AdvDenseIds,4,8586
+AdvDenseIds,5,8747
+AdvDenseIds,6,8584
+AdvDenseIds,7,8881
+AdvDenseIds,8,9122
+AdvDenseIds,9,8884
+AdvDenseIds,10,93709
+AdvDenseIds,11,7322
+AdvDenseIds,12,7347
+AdvDenseIds,13,7349
+AdvDenseIds,14,7299
+AdvDenseIds,15,7435
+# stats AdvDenseIds fullGCs=1 fullGCMilliseconds=70 scavenges=1 scavengeMilliseconds=16 bytesAllocated=35626896 cogMethods=117 cogMethodMs=0 cogBlocks=16 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvDenseIds 209780 us
+# run AdvWidenString inner=1
+AdvWidenString,1,905
+AdvWidenString,2,786
+AdvWidenString,3,759
+AdvWidenString,4,695
+AdvWidenString,5,690
+AdvWidenString,6,711
+AdvWidenString,7,690
+AdvWidenString,8,690
+AdvWidenString,9,782
+AdvWidenString,10,697
+AdvWidenString,11,685
+AdvWidenString,12,708
+AdvWidenString,13,686
+AdvWidenString,14,718
+AdvWidenString,15,710
+# stats AdvWidenString fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=427296 cogMethods=124 cogMethodMs=0 cogBlocks=16 cogBlockMs=1 cogCompactions=0 cogCompactionMs=0
+# total AdvWidenString 10912 us
+# run AdvReshape inner=1
+AdvReshape,1,12458
+AdvReshape,2,12524
+AdvReshape,3,12204
+AdvReshape,4,12275
+AdvReshape,5,12561
+AdvReshape,6,13294
+AdvReshape,7,13401
+AdvReshape,8,13494
+AdvReshape,9,13526
+AdvReshape,10,22474
+AdvReshape,11,11406
+AdvReshape,12,11444
+AdvReshape,13,11583
+AdvReshape,14,12248
+AdvReshape,15,12840
+# stats AdvReshape fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=11 bytesAllocated=18447784 cogMethods=173 cogMethodMs=1 cogBlocks=56 cogBlockMs=1 cogCompactions=0 cogCompactionMs=0
+# total AdvReshape 197732 us
+# run AdvAllInstances inner=1
+AdvAllInstances,1,84167
+AdvAllInstances,2,86946
+AdvAllInstances,3,85392
+AdvAllInstances,4,85385
+AdvAllInstances,5,86582
+AdvAllInstances,6,84655
+AdvAllInstances,7,82195
+AdvAllInstances,8,82721
+AdvAllInstances,9,81211
+AdvAllInstances,10,80788
+AdvAllInstances,11,81603
+AdvAllInstances,12,187250
+AdvAllInstances,13,73775
+AdvAllInstances,14,73514
+AdvAllInstances,15,74350
+# stats AdvAllInstances fullGCs=1 fullGCMilliseconds=71 scavenges=1 scavengeMilliseconds=11 bytesAllocated=25318872 cogMethods=196 cogMethodMs=1 cogBlocks=43 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvAllInstances 1330534 us
+# run AdvBecome inner=1
+AdvBecome,1,920
+AdvBecome,2,942
+AdvBecome,3,831
+AdvBecome,4,838
+AdvBecome,5,830
+AdvBecome,6,810
+AdvBecome,7,835
+AdvBecome,8,883
+AdvBecome,9,804
+AdvBecome,10,840
+AdvBecome,11,812
+AdvBecome,12,838
+AdvBecome,13,829
+AdvBecome,14,807
+AdvBecome,15,822
+# stats AdvBecome fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=155328 cogMethods=119 cogMethodMs=0 cogBlocks=19 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total AdvBecome 12641 us
+# benchmark            runs   first_ms  steady_ms   total_ms
+# AdvIdWindow             1        3.8        3.6      100.5
+# AdvRemoveInOrder        1        2.8        2.6       76.7
+# AdvDenseIds             1        9.1        7.4      209.8
+# AdvWidenString          1        0.9        0.7       10.9
+# AdvReshape              1       12.5       12.5      197.7
+# AdvAllInstances         1       84.2       81.0     1330.5
+# AdvBecome               1        0.9        0.8       12.6

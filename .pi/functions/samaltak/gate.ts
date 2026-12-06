@@ -187,7 +187,8 @@ if [ "$iso" = 1 ]; then
 fi
 printf '{"id":"%s","head":"%s","tree":"%s","base":"%s","targets":"%s","cwd":"%s","workdir":"%s","pidFile":true,"started":%s}\\n' "$id" "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$(git merge-base HEAD origin/main)" "$*" "$orig" "$([ "$iso" = 1 ] && echo "$work")" "$(date +%s)" > "$d/$id.json"
 rt=/tmp/samaltak-runtime-$(id -u); mkdir -p "$rt"; chmod 700 "$rt"
-tmp=$d/$id.tmp; mkdir -p "$tmp"
+# private (0700, under the sticky /tmp): samaltak-ctl refuses a TMPDIR with a group-writable ancestor
+tmp=$(mktemp -d "/tmp/samaltak-gate-$id.XXXXXX")
 [ -n "$out" ] && set -- "$@" "OUT=$out"
 setsid sh -c "$runner" sh "$d" "$id" "$rt" "$tmp" "$work" "$orig" "$@" </dev/null >/dev/null 2>&1 &
 for i in $(seq 1 100); do [ -s "$d/$id.pid" ] && break; sleep 0.1; done

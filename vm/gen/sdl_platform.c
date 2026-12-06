@@ -24,6 +24,7 @@ static int32_t ffi_clipboard_data(const uint8_t *bytes, uint64_t n, uint64_t tic
 static int32_t ffi_clipboard_get(uint8_t *receipt, uint64_t cap);
 static int32_t ffi_clipboard_set(const uint8_t *bytes, uint64_t n);
 static int32_t ffi_cwd_receipt(uint8_t *out, uint64_t cap);
+static int32_t ffi_desktop_area(uint8_t *bytes, uint64_t cap);
 static int32_t ffi_dir_entries(const uint8_t *bytes, uint64_t n, uint8_t *out, uint64_t cap);
 static int64_t ffi_dropped_events(void);
 static int32_t ffi_events_inject(const uint8_t *bytes, uint64_t n);
@@ -109,20 +110,25 @@ static int32_t ffi_socket_lookup(const uint8_t *name, uint64_t n);
 static int64_t ffi_socket_recv(int64_t h, uint8_t *buf, uint64_t n);
 static int32_t ffi_socket_semaphore(int64_t h, int64_t r, int64_t w);
 static int64_t ffi_socket_send(int64_t h, const uint8_t *buf, uint64_t n);
+static int32_t ffi_system_theme(void);
 static int32_t ffi_tls_close(int64_t h);
 static int32_t ffi_tls_handshake(int64_t h);
 static int64_t ffi_tls_recv(int64_t h, uint8_t *buf, uint64_t n);
 static int32_t ffi_tls_semaphore(int64_t h, int64_t r, int64_t w);
 static int64_t ffi_tls_send(int64_t h, const uint8_t *buf, uint64_t n);
 static int32_t ffi_tls_start(int64_t h, const uint8_t *name, uint64_t n);
+static int32_t sdl_platform_ffi_window_background(int64_t win, int64_t rgb);
 static int32_t sdl_platform_ffi_window_fill_rects_size(int64_t win, const uint8_t *bytes, uint64_t n);
 static int32_t sdl_platform_ffi_window_icon_size_width(int64_t win, const uint8_t *bytes, uint64_t n, int64_t w);
+static int32_t sdl_platform_ffi_window_minimum_width_height(int64_t win, int64_t w, int64_t h);
 static int32_t sdl_platform_ffi_window_opacity(int64_t win, int64_t permille);
+static int32_t sdl_platform_ffi_window_presenting_width_height(int64_t win, int64_t w, int64_t h);
 static int32_t sdl_platform_ffi_window_show(int64_t w, int32_t flag);
 static int32_t sdl_platform_ffi_window_title_size(int64_t win, const uint8_t *bytes, uint64_t n);
 static int32_t sdl_platform_ffi_window_width_height(int64_t win, int64_t w, int64_t h);
 static int32_t sdl_platform_ffi_window_x_y_width_height_cursor(int64_t win, int64_t x, int64_t y, int64_t w, int64_t h, int64_t cursor);
 static int32_t ffi_window_close(int64_t w);
+static int32_t ffi_window_corner_radius(int64_t win);
 static double ffi_window_display_scale(int64_t w);
 static int32_t ffi_window_open(int64_t w, int64_t h, const uint8_t *bytes, uint64_t n, int64_t flags);
 static int32_t ffi_window_pixel_size(int64_t win, uint8_t *bytes, uint64_t cap);
@@ -222,6 +228,10 @@ static int32_t ffi_window_open_entry_witness(int64_t a1, int64_t a2, const uint8
     fprintf(stderr, "\nffi-native-entry 1424\n");
     return ffi_window_open(a1, a2, a3, a4, a5);
 }
+static int32_t sdl_platform_ffi_window_background_entry_witness(int64_t a1, int64_t a2) {
+    fprintf(stderr, "\nffi-native-entry 1425\n");
+    return sdl_platform_ffi_window_background(a1, a2);
+}
 static int32_t ffi_window_size_entry_witness(int64_t a1, uint8_t *a2, uint64_t a3) {
     fprintf(stderr, "\nffi-native-entry 1426\n");
     return ffi_window_size(a1, a2, a3);
@@ -262,6 +272,10 @@ static int64_t ffi_dropped_events_entry_witness(void) {
     fprintf(stderr, "\nffi-native-entry 1442\n");
     return ffi_dropped_events();
 }
+static int32_t sdl_platform_ffi_window_presenting_width_height_entry_witness(int64_t a1, int64_t a2, int64_t a3) {
+    fprintf(stderr, "\nffi-native-entry 1443\n");
+    return sdl_platform_ffi_window_presenting_width_height(a1, a2, a3);
+}
 static int32_t ffi_clipboard_data_entry_witness(const uint8_t *a1, uint64_t a2, uint64_t a3) {
     fprintf(stderr, "\nffi-native-entry 1444\n");
     return ffi_clipboard_data(a1, a2, a3);
@@ -281,6 +295,22 @@ static int32_t sdl_platform_ffi_window_fill_rects_size_entry_witness(int64_t a1,
 static int32_t sdl_platform_ffi_window_icon_size_width_entry_witness(int64_t a1, const uint8_t *a2, uint64_t a3, int64_t a4) {
     fprintf(stderr, "\nffi-native-entry 1449\n");
     return sdl_platform_ffi_window_icon_size_width(a1, a2, a3, a4);
+}
+static int32_t ffi_desktop_area_entry_witness(uint8_t *a1, uint64_t a2) {
+    fprintf(stderr, "\nffi-native-entry 1450\n");
+    return ffi_desktop_area(a1, a2);
+}
+static int32_t ffi_window_corner_radius_entry_witness(int64_t a1) {
+    fprintf(stderr, "\nffi-native-entry 1451\n");
+    return ffi_window_corner_radius(a1);
+}
+static int32_t ffi_system_theme_entry_witness(void) {
+    fprintf(stderr, "\nffi-native-entry 1452\n");
+    return ffi_system_theme();
+}
+static int32_t sdl_platform_ffi_window_minimum_width_height_entry_witness(int64_t a1, int64_t a2, int64_t a3) {
+    fprintf(stderr, "\nffi-native-entry 1453\n");
+    return sdl_platform_ffi_window_minimum_width_height(a1, a2, a3);
 }
 static int32_t ffi_gpu_create_device_entry_witness(int32_t a1) {
     fprintf(stderr, "\nffi-native-entry 1454\n");
@@ -606,6 +636,12 @@ int32_t ffi_approved_platform(const char *approved_name, const uint8_t *signatur
         if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) ffi_window_open_entry_witness;
         return 1424;
     }
+    if (strcmp((const char *) signature, "\003\003\001") == 0 && strcmp(approved_name, "platform_windows_set_background") == 0) {
+        *target_out = (uint64_t) sdl_platform_ffi_window_background;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) sdl_platform_ffi_window_background_entry_witness;
+        return 1425;
+    }
     if (strcmp((const char *) signature, "\003\011\001") == 0 && strcmp(approved_name, "platform_windows_size") == 0) {
         *target_out = (uint64_t) ffi_window_size;
         const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
@@ -666,6 +702,12 @@ int32_t ffi_approved_platform(const char *approved_name, const uint8_t *signatur
         if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) ffi_dropped_events_entry_witness;
         return 1442;
     }
+    if (strcmp((const char *) signature, "\003\003\003\001") == 0 && strcmp(approved_name, "platform_windows_presenting") == 0) {
+        *target_out = (uint64_t) sdl_platform_ffi_window_presenting_width_height;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) sdl_platform_ffi_window_presenting_width_height_entry_witness;
+        return 1443;
+    }
     if (strcmp((const char *) signature, "\010\004\001") == 0 && strcmp(approved_name, "platform_windows_clipboard_data") == 0) {
         *target_out = (uint64_t) ffi_clipboard_data;
         const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
@@ -695,6 +737,30 @@ int32_t ffi_approved_platform(const char *approved_name, const uint8_t *signatur
         const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
         if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) sdl_platform_ffi_window_icon_size_width_entry_witness;
         return 1449;
+    }
+    if (strcmp((const char *) signature, "\011\001") == 0 && strcmp(approved_name, "platform_windows_desktop_area") == 0) {
+        *target_out = (uint64_t) ffi_desktop_area;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) ffi_desktop_area_entry_witness;
+        return 1450;
+    }
+    if (strcmp((const char *) signature, "\003\001") == 0 && strcmp(approved_name, "platform_windows_corner_radius") == 0) {
+        *target_out = (uint64_t) ffi_window_corner_radius;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) ffi_window_corner_radius_entry_witness;
+        return 1451;
+    }
+    if (strcmp((const char *) signature, "\001") == 0 && strcmp(approved_name, "platform_windows_system_theme") == 0) {
+        *target_out = (uint64_t) ffi_system_theme;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) ffi_system_theme_entry_witness;
+        return 1452;
+    }
+    if (strcmp((const char *) signature, "\003\003\003\001") == 0 && strcmp(approved_name, "platform_windows_set_minimum_size") == 0) {
+        *target_out = (uint64_t) sdl_platform_ffi_window_minimum_width_height;
+        const char *trace = getenv("SAMALTAK_FFI_NATIVE_TRACE");
+        if (trace && strcmp(trace, "1") == 0) *target_out = (uint64_t) sdl_platform_ffi_window_minimum_width_height_entry_witness;
+        return 1453;
     }
     if (strcmp((const char *) signature, "\001\001") == 0 && strcmp(approved_name, "platform_gpu_create_device") == 0) {
         *target_out = (uint64_t) ffi_gpu_create_device;
@@ -1258,6 +1324,38 @@ static int32_t ffi_cwd_receipt(uint8_t *out, uint64_t cap)
     }
     names[0] = path;
     owned_names_publish(row, names, 1U, out);
+    return 1;
+}
+
+/* SDLPlatform>>ffiDesktopArea:capacity: */
+static int32_t ffi_desktop_area(uint8_t *bytes, uint64_t cap)
+{
+    int local;
+    int *x;
+    int local_2;
+    int *y;
+    int local_3;
+    int *w;
+    int local_4;
+    int *h;
+    if (cap != 16) {
+        return 0;
+    }
+    memset(&local, 0, sizeof local);
+    x = &local;
+    memset(&local_2, 0, sizeof local_2);
+    y = &local_2;
+    memset(&local_3, 0, sizeof local_3);
+    w = &local_3;
+    memset(&local_4, 0, sizeof local_4);
+    h = &local_4;
+    if (!desktop_area_x(x, y, w, h)) {
+        return 0;
+    }
+    sdl_platform_window_wire_at_put_count(bytes, 0, (uint32_t)*x, 4);
+    sdl_platform_window_wire_at_put_count(bytes, 4, (uint32_t)*y, 4);
+    sdl_platform_window_wire_at_put_count(bytes, 8, (uint32_t)*w, 4);
+    sdl_platform_window_wire_at_put_count(bytes, 12, (uint32_t)*h, 4);
     return 1;
 }
 
@@ -2428,6 +2526,12 @@ static int64_t ffi_socket_send(int64_t h, const uint8_t *buf, uint64_t n)
     return platform_sockets_send((int32_t)h, buf, n);
 }
 
+/* SDLPlatform>>ffiSystemTheme */
+static int32_t ffi_system_theme(void)
+{
+    return (int32_t)system_theme();
+}
+
 /* SDLPlatform>>ffiTLSClose: */
 static int32_t ffi_tls_close(int64_t h)
 {
@@ -2511,6 +2615,15 @@ uint64_t ffi_target(int32_t stable_id)
     return v;
 }
 
+/* SDLPlatform>>ffiWindow:background: */
+static int32_t sdl_platform_ffi_window_background(int64_t win, int64_t rgb)
+{
+    if ((rgb < 0) || (rgb > 0xFFFFFF)) {
+        return 0;
+    }
+    return set_background((int32_t)win, (uint32_t)rgb) ? 1 : 0;
+}
+
 /* SDLPlatform>>ffiWindow:fillRects:size: */
 static int32_t sdl_platform_ffi_window_fill_rects_size(int64_t win, const uint8_t *bytes, uint64_t n)
 {
@@ -2550,6 +2663,15 @@ static int32_t sdl_platform_ffi_window_icon_size_width(int64_t win, const uint8_
     return set_icon((int32_t)win, bytes, (int32_t)w, (int32_t)h) ? 1 : 0;
 }
 
+/* SDLPlatform>>ffiWindow:minimumWidth:height: */
+static int32_t sdl_platform_ffi_window_minimum_width_height(int64_t win, int64_t w, int64_t h)
+{
+    if ((w < 0) || ((w > 0x7FFFFFFF) || ((h < 0) || (h > 0x7FFFFFFF)))) {
+        return 0;
+    }
+    return set_minimum_size((int32_t)win, (int32_t)w, (int32_t)h) ? 1 : 0;
+}
+
 /* SDLPlatform>>ffiWindow:opacity: */
 static int32_t sdl_platform_ffi_window_opacity(int64_t win, int64_t permille)
 {
@@ -2557,6 +2679,15 @@ static int32_t sdl_platform_ffi_window_opacity(int64_t win, int64_t permille)
         return 0;
     }
     return set_opacity((int32_t)win, (int32_t)permille) ? 1 : 0;
+}
+
+/* SDLPlatform>>ffiWindow:presentingWidth:height: */
+static int32_t sdl_platform_ffi_window_presenting_width_height(int64_t win, int64_t w, int64_t h)
+{
+    if ((w < 1) || ((w > 0x7FFFFFFF) || ((h < 1) || (h > 0x7FFFFFFF)))) {
+        return 0;
+    }
+    return platform_windows_presenting((int32_t)win, (int32_t)w, (int32_t)h) ? 1 : 0;
 }
 
 /* SDLPlatform>>ffiWindow:show: */
@@ -2598,6 +2729,12 @@ static int32_t sdl_platform_ffi_window_x_y_width_height_cursor(int64_t win, int6
 static int32_t ffi_window_close(int64_t w)
 {
     return (int32_t)(platform_windows_close((int32_t)w) ? 1 : 0);
+}
+
+/* SDLPlatform>>ffiWindowCornerRadius: */
+static int32_t ffi_window_corner_radius(int64_t win)
+{
+    return (int32_t)corner_radius((int32_t)win);
 }
 
 /* SDLPlatform>>ffiWindowDisplayScale: */
@@ -2853,6 +2990,16 @@ static void release_process(pf_process_request *request)
     free(request->storage);
 }
 
+/* SDLPlatform>>run: */
+void platform_interface_run(void (*entry)(void))
+{
+    if (!init_done) {
+        entry();
+        return;
+    }
+    platform_host_run(entry);
+}
+
 /* SDLPlatform>>shutdown */
 void platform_interface_shutdown(void)
 {
@@ -2887,7 +3034,7 @@ void platform_interface_wait(int64_t timeout_us)
             ms = 1000;
         }
         if (ms != 0) {
-            SDL_WaitEventTimeout((SDL_Event *)NULL, ms);
+            wait_events(ms);
         }
         if (watching) {
             watcher_stop();

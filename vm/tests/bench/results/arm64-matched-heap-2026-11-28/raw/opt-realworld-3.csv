@@ -1,0 +1,98 @@
+# awfy 2026-11-28 21:05 vm=/Users/schani/.cache/samaltak-arm64-bench/vm/build/samaltak image=/Users/schani/.cache/samaltak-arm64-bench/build/samaltak.image vm-args='--max-heap 256 --eden 16 --jit opt' iterations=1
+# run BinaryTrees inner=1
+BinaryTrees,1,237821
+# stats BinaryTrees scavenges=60 fullGCs=1 scavengeMicroseconds=36017 fullGCMicroseconds=31173 oldBytesUsed=68297944 oldBudget=118296464 edenBytes=0 bytesAllocated=1023977192 rememberedSetSize=-8 processSwitches=7990 bytesTenured=53078808 weakSlotsCleared=0 contextsMaterialized=27375 frameFlushes=7990 jitMethodsCompiled=30 jitBytecodesCompiled=1106 jitCompileMicroseconds=1560 jitCodeBytes=73512 jitCacheFlushes=0 jitEntries=50747 jitExits=50681 jitResumes=50615 jitOsrEntries=3 jitCompileFailures=0 jitInlineCacheMisses=124 jitInlineCacheLinks=98 jitPolymorphicCaches=1 jitMegamorphicSites=0 jitBlockCacheMisses=72 jitPrimitiveCalls=80327 jitFrameWalks=96809 optMethodsCompiled=11 optBytecodesCompiled=521 optCompileMicroseconds=1399 optCodeBytes=43488 optDeoptimizations=0 optOsrEntries=1257 optInvalidations=0 optCompileFailures=1 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=772 timerArms=187 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=1
+# total BinaryTrees 237821 us
+# process BinaryTrees wall_us=413438 peak_rss_kib=261856
+# run Fasta inner=1
+Fasta,1,248510
+# stats Fasta scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=41624112 oldBudget=0 edenBytes=0 bytesAllocated=43780592 rememberedSetSize=0 processSwitches=512 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=526 frameFlushes=512 jitMethodsCompiled=29 jitBytecodesCompiled=1468 jitCompileMicroseconds=2129 jitCodeBytes=87920 jitCacheFlushes=0 jitEntries=704 jitExits=565 jitResumes=513 jitOsrEntries=68 jitCompileFailures=0 jitInlineCacheMisses=112 jitInlineCacheLinks=93 jitPolymorphicCaches=1 jitMegamorphicSites=0 jitBlockCacheMisses=10 jitPrimitiveCalls=2470 jitFrameWalks=3343 optMethodsCompiled=8 optBytecodesCompiled=728 optCompileMicroseconds=1892 optCodeBytes=50016 optDeoptimizations=0 optOsrEntries=256 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=282 timerArms=249 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total Fasta 248510 us
+# process Fasta wall_us=423953 peak_rss_kib=133344
+# run KNucleotide inner=1
+KNucleotide,1,142201
+# stats KNucleotide scavenges=6 fullGCs=0 scavengeMicroseconds=15077 fullGCMicroseconds=0 oldBytesUsed=26101720 oldBudget=0 edenBytes=0 bytesAllocated=101002216 rememberedSetSize=-5 processSwitches=892 bytesTenured=17291272 weakSlotsCleared=0 contextsMaterialized=932 frameFlushes=892 jitMethodsCompiled=89 jitBytecodesCompiled=2964 jitCompileMicroseconds=5807 jitCodeBytes=218488 jitCacheFlushes=0 jitEntries=2305 jitExits=1744 jitResumes=1757 jitOsrEntries=43 jitCompileFailures=0 jitInlineCacheMisses=614 jitInlineCacheLinks=531 jitPolymorphicCaches=7 jitMegamorphicSites=0 jitBlockCacheMisses=37 jitPrimitiveCalls=6308 jitFrameWalks=7653 optMethodsCompiled=25 optBytecodesCompiled=1047 optCompileMicroseconds=5404 optCodeBytes=114560 optDeoptimizations=5 optOsrEntries=452 optInvalidations=5 optCompileFailures=1 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=416 timerArms=130 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total KNucleotide 142201 us
+# process KNucleotide wall_us=332999 peak_rss_kib=133312
+# run ReverseComplement inner=1
+ReverseComplement,1,98106
+# stats ReverseComplement scavenges=1 fullGCs=2 scavengeMicroseconds=172 fullGCMicroseconds=27515 oldBytesUsed=15064808 oldBudget=59489840 edenBytes=0 bytesAllocated=129840920 rememberedSetSize=-8 processSwitches=376 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=480 frameFlushes=376 jitMethodsCompiled=49 jitBytecodesCompiled=2001 jitCompileMicroseconds=5464 jitCodeBytes=135672 jitCacheFlushes=0 jitEntries=891 jitExits=770 jitResumes=786 jitOsrEntries=16 jitCompileFailures=0 jitInlineCacheMisses=376 jitInlineCacheLinks=344 jitPolymorphicCaches=9 jitMegamorphicSites=0 jitBlockCacheMisses=22 jitPrimitiveCalls=2706 jitFrameWalks=3773 optMethodsCompiled=27 optBytecodesCompiled=1286 optCompileMicroseconds=5236 optCodeBytes=98248 optDeoptimizations=4 optOsrEntries=190 optInvalidations=4 optCompileFailures=1 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=175 timerArms=68 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total ReverseComplement 98106 us
+# process ReverseComplement wall_us=512814 peak_rss_kib=252816
+# run SpectralNorm inner=1
+SpectralNorm,1,90283
+# stats SpectralNorm scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=361880 rememberedSetSize=0 processSwitches=184 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=261 frameFlushes=184 jitMethodsCompiled=28 jitBytecodesCompiled=1246 jitCompileMicroseconds=1517 jitCodeBytes=60296 jitCacheFlushes=0 jitEntries=439 jitExits=271 jitResumes=303 jitOsrEntries=2 jitCompileFailures=0 jitInlineCacheMisses=62 jitInlineCacheLinks=43 jitPolymorphicCaches=1 jitMegamorphicSites=0 jitBlockCacheMisses=10 jitPrimitiveCalls=937 jitFrameWalks=1242 optMethodsCompiled=10 optBytecodesCompiled=606 optCompileMicroseconds=1379 optCodeBytes=24360 optDeoptimizations=0 optOsrEntries=95 optInvalidations=0 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=117 timerArms=91 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total SpectralNorm 90283 us
+# process SpectralNorm wall_us=261158 peak_rss_kib=91168
+# run Pidigits inner=1
+Pidigits,1,189813
+# stats Pidigits scavenges=73 fullGCs=0 scavengeMicroseconds=1750 fullGCMicroseconds=0 oldBytesUsed=1438432 oldBudget=0 edenBytes=0 bytesAllocated=1229843008 rememberedSetSize=-9 processSwitches=9252 bytesTenured=1438432 weakSlotsCleared=0 contextsMaterialized=13890 frameFlushes=9252 jitMethodsCompiled=53 jitBytecodesCompiled=1875 jitCompileMicroseconds=3238 jitCodeBytes=101464 jitCacheFlushes=0 jitEntries=14437 jitExits=13913 jitResumes=13940 jitOsrEntries=3 jitCompileFailures=2 jitInlineCacheMisses=217 jitInlineCacheLinks=182 jitPolymorphicCaches=11 jitMegamorphicSites=0 jitBlockCacheMisses=91 jitPrimitiveCalls=65755 jitFrameWalks=181601 optMethodsCompiled=19 optBytecodesCompiled=877 optCompileMicroseconds=3037 optCodeBytes=50648 optDeoptimizations=1 optOsrEntries=81 optInvalidations=1 optCompileFailures=4 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=898 timerArms=194 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total Pidigits 189813 us
+# process Pidigits wall_us=361929 peak_rss_kib=104128
+# run Strings inner=1
+Strings,1,209944
+# stats Strings scavenges=10 fullGCs=0 scavengeMicroseconds=2800 fullGCMicroseconds=0 oldBytesUsed=16043728 oldBudget=0 edenBytes=0 bytesAllocated=181870552 rememberedSetSize=-7 processSwitches=1672 bytesTenured=6123728 weakSlotsCleared=0 contextsMaterialized=3003 frameFlushes=1672 jitMethodsCompiled=106 jitBytecodesCompiled=5034 jitCompileMicroseconds=15617 jitCodeBytes=326680 jitCacheFlushes=0 jitEntries=5419 jitExits=5123 jitResumes=5030 jitOsrEntries=21 jitCompileFailures=4 jitInlineCacheMisses=621 jitInlineCacheLinks=545 jitPolymorphicCaches=9 jitMegamorphicSites=0 jitBlockCacheMisses=164 jitPrimitiveCalls=6944997 jitFrameWalks=1676499 optMethodsCompiled=51 optBytecodesCompiled=3068 optCompileMicroseconds=15275 optCodeBytes=234672 optDeoptimizations=3 optOsrEntries=705 optInvalidations=3 optCompileFailures=6 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=748 timerArms=206 optBackgroundQueued=4 optBackgroundInstalled=4 optBackgroundDiscarded=0
+# total Strings 209944 us
+# process Strings wall_us=384123 peak_rss_kib=121232
+# run Dictionaries inner=1
+Dictionaries,1,229445
+# stats Dictionaries scavenges=6 fullGCs=1 scavengeMicroseconds=14365 fullGCMicroseconds=28990 oldBytesUsed=47985824 oldBudget=87161200 edenBytes=0 bytesAllocated=146390392 rememberedSetSize=-4 processSwitches=1150 bytesTenured=15035400 weakSlotsCleared=0 contextsMaterialized=1392 frameFlushes=1150 jitMethodsCompiled=90 jitBytecodesCompiled=8041 jitCompileMicroseconds=17198 jitCodeBytes=337600 jitCacheFlushes=0 jitEntries=3059 jitExits=2955 jitResumes=2940 jitOsrEntries=75 jitCompileFailures=3 jitInlineCacheMisses=379 jitInlineCacheLinks=330 jitPolymorphicCaches=15 jitMegamorphicSites=0 jitBlockCacheMisses=90 jitPrimitiveCalls=608456 jitFrameWalks=412089 optMethodsCompiled=61 optBytecodesCompiled=6963 optCompileMicroseconds=16965 optCodeBytes=277752 optDeoptimizations=8 optOsrEntries=412 optInvalidations=8 optCompileFailures=3 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=429 timerArms=191 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total Dictionaries 229445 us
+# process Dictionaries wall_us=400578 peak_rss_kib=240032
+# run OrderedCollections inner=1
+OrderedCollections,1,142770
+# stats OrderedCollections scavenges=2 fullGCs=3 scavengeMicroseconds=610 fullGCMicroseconds=38950 oldBytesUsed=35536664 oldBudget=34372992 edenBytes=0 bytesAllocated=290852480 rememberedSetSize=-7 processSwitches=642 bytesTenured=40 weakSlotsCleared=0 contextsMaterialized=722 frameFlushes=642 jitMethodsCompiled=56 jitBytecodesCompiled=3758 jitCompileMicroseconds=3825 jitCodeBytes=159016 jitCacheFlushes=0 jitEntries=1656 jitExits=1394 jitResumes=1413 jitOsrEntries=17 jitCompileFailures=0 jitInlineCacheMisses=205 jitInlineCacheLinks=172 jitPolymorphicCaches=7 jitMegamorphicSites=0 jitBlockCacheMisses=40 jitPrimitiveCalls=4377 jitFrameWalks=6313 optMethodsCompiled=28 optBytecodesCompiled=2595 optCompileMicroseconds=3509 optCodeBytes=95088 optDeoptimizations=5 optOsrEntries=322 optInvalidations=5 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=237 timerArms=105 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total OrderedCollections 142770 us
+# process OrderedCollections wall_us=314398 peak_rss_kib=238464
+# run Sorting inner=1
+Sorting,1,458984
+# stats Sorting scavenges=7 fullGCs=0 scavengeMicroseconds=16189 fullGCMicroseconds=0 oldBytesUsed=35812280 oldBudget=0 edenBytes=0 bytesAllocated=117189248 rememberedSetSize=-7 processSwitches=1408 bytesTenured=29990808 weakSlotsCleared=0 contextsMaterialized=2516 frameFlushes=1408 jitMethodsCompiled=134 jitBytecodesCompiled=18270 jitCompileMicroseconds=20179 jitCodeBytes=460880 jitCacheFlushes=0 jitEntries=4744 jitExits=4552 jitResumes=4395 jitOsrEntries=276 jitCompileFailures=1 jitInlineCacheMisses=537 jitInlineCacheLinks=456 jitPolymorphicCaches=19 jitMegamorphicSites=0 jitBlockCacheMisses=103 jitPrimitiveCalls=9068859 jitFrameWalks=12633 optMethodsCompiled=88 optBytecodesCompiled=16373 optCompileMicroseconds=19727 optCodeBytes=349504 optDeoptimizations=8 optOsrEntries=1784 optInvalidations=8 optCompileFailures=1 optRuntimeSends=2 tenureAge=0 cpuTimeReconciles=637 timerArms=445 optBackgroundQueued=2 optBackgroundInstalled=2 optBackgroundDiscarded=0
+# total Sorting 458984 us
+# process Sorting wall_us=630736 peak_rss_kib=143792
+# run Enumeration inner=1
+Enumeration,1,144096
+# stats Enumeration scavenges=7 fullGCs=0 scavengeMicroseconds=8417 fullGCMicroseconds=0 oldBytesUsed=16915856 oldBudget=0 edenBytes=0 bytesAllocated=120117856 rememberedSetSize=-7 processSwitches=664 bytesTenured=16915856 weakSlotsCleared=0 contextsMaterialized=1016 frameFlushes=664 jitMethodsCompiled=134 jitBytecodesCompiled=15731 jitCompileMicroseconds=16456 jitCodeBytes=351048 jitCacheFlushes=0 jitEntries=2133 jitExits=1899 jitResumes=2028 jitOsrEntries=19 jitCompileFailures=1 jitInlineCacheMisses=762 jitInlineCacheLinks=677 jitPolymorphicCaches=22 jitMegamorphicSites=2 jitBlockCacheMisses=298 jitPrimitiveCalls=4911 jitFrameWalks=8941 optMethodsCompiled=81 optBytecodesCompiled=14092 optCompileMicroseconds=16083 optCodeBytes=252408 optDeoptimizations=12 optOsrEntries=315 optInvalidations=12 optCompileFailures=1 optRuntimeSends=1 tenureAge=0 cpuTimeReconciles=333 timerArms=134 optBackgroundQueued=3 optBackgroundInstalled=3 optBackgroundDiscarded=0
+# total Enumeration 144096 us
+# process Enumeration wall_us=321227 peak_rss_kib=125680
+# run PrintParse inner=1
+PrintParse,1,465450
+# stats PrintParse scavenges=22 fullGCs=0 scavengeMicroseconds=1759 fullGCMicroseconds=0 oldBytesUsed=1436248 oldBudget=0 edenBytes=0 bytesAllocated=364132408 rememberedSetSize=-8 processSwitches=3614 bytesTenured=1436248 weakSlotsCleared=0 contextsMaterialized=9337 frameFlushes=3614 jitMethodsCompiled=162 jitBytecodesCompiled=6946 jitCompileMicroseconds=28152 jitCodeBytes=473968 jitCacheFlushes=0 jitEntries=14310 jitExits=13921 jitResumes=13939 jitOsrEntries=104 jitCompileFailures=5 jitInlineCacheMisses=2551 jitInlineCacheLinks=2147 jitPolymorphicCaches=63 jitMegamorphicSites=3 jitBlockCacheMisses=187 jitPrimitiveCalls=3805345 jitFrameWalks=1435061 optMethodsCompiled=82 optBytecodesCompiled=4512 optCompileMicroseconds=27840 optCodeBytes=364136 optDeoptimizations=8 optOsrEntries=33 optInvalidations=8 optCompileFailures=7 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=1560 timerArms=452 optBackgroundQueued=9 optBackgroundInstalled=8 optBackgroundDiscarded=1
+# total PrintParse 465450 us
+# process PrintParse wall_us=639167 peak_rss_kib=103408
+# run Exceptions inner=1
+Exceptions,1,449674
+# stats Exceptions scavenges=43 fullGCs=0 scavengeMicroseconds=1502 fullGCMicroseconds=0 oldBytesUsed=1436904 oldBudget=0 edenBytes=0 bytesAllocated=727080464 rememberedSetSize=-8 processSwitches=6296 bytesTenured=1436904 weakSlotsCleared=0 contextsMaterialized=1306116 frameFlushes=165990 jitMethodsCompiled=110 jitBytecodesCompiled=2844 jitCompileMicroseconds=2469 jitCodeBytes=161528 jitCacheFlushes=0 jitEntries=3168324 jitExits=1732620 jitResumes=3007906 jitOsrEntries=6 jitCompileFailures=21 jitInlineCacheMisses=41279 jitInlineCacheLinks=591 jitPolymorphicCaches=45 jitMegamorphicSites=5 jitBlockCacheMisses=3913 jitPrimitiveCalls=8845241 jitFrameWalks=13129999 optMethodsCompiled=43 optBytecodesCompiled=916 optCompileMicroseconds=2159 optCodeBytes=60720 optDeoptimizations=3 optOsrEntries=48 optInvalidations=3 optCompileFailures=25 optRuntimeSends=1 tenureAge=0 cpuTimeReconciles=1565 timerArms=461 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total Exceptions 449674 us
+# process Exceptions wall_us=625562 peak_rss_kib=102384
+# run Megamorphic inner=1
+Megamorphic,1,111615
+# stats Megamorphic scavenges=0 fullGCs=0 scavengeMicroseconds=0 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=2347888 rememberedSetSize=0 processSwitches=242 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=1904 frameFlushes=242 jitMethodsCompiled=164 jitBytecodesCompiled=2041 jitCompileMicroseconds=1443 jitCodeBytes=166864 jitCacheFlushes=0 jitEntries=2421 jitExits=2132 jitResumes=2289 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=2619 jitInlineCacheLinks=641 jitPolymorphicCaches=291 jitMegamorphicSites=237 jitBlockCacheMisses=24 jitPrimitiveCalls=4153 jitFrameWalks=6995 optMethodsCompiled=58 optBytecodesCompiled=725 optCompileMicroseconds=1144 optCodeBytes=79224 optDeoptimizations=2 optOsrEntries=66 optInvalidations=2 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=274 timerArms=112 optBackgroundQueued=1 optBackgroundInstalled=1 optBackgroundDiscarded=0
+# total Megamorphic 111615 us
+# process Megamorphic wall_us=286953 peak_rss_kib=93632
+# run DeepRecursion inner=1
+DeepRecursion,1,274328
+# stats DeepRecursion scavenges=25 fullGCs=2 scavengeMicroseconds=44881 fullGCMicroseconds=25866 oldBytesUsed=11775176 oldBudget=23550352 edenBytes=0 bytesAllocated=449051144 rememberedSetSize=59635 processSwitches=1548 bytesTenured=83938744 weakSlotsCleared=0 contextsMaterialized=1325663 frameFlushes=1645 jitMethodsCompiled=39 jitBytecodesCompiled=1367 jitCompileMicroseconds=1471 jitCodeBytes=78496 jitCacheFlushes=0 jitEntries=2641542 jitExits=2641364 jitResumes=2639990 jitOsrEntries=0 jitCompileFailures=0 jitInlineCacheMisses=159 jitInlineCacheLinks=92 jitPolymorphicCaches=2 jitMegamorphicSites=0 jitBlockCacheMisses=61 jitPrimitiveCalls=30096 jitFrameWalks=2679371 optMethodsCompiled=17 optBytecodesCompiled=728 optCompileMicroseconds=1317 optCodeBytes=44400 optDeoptimizations=1 optOsrEntries=65 optInvalidations=1 optCompileFailures=1 optRuntimeSends=14068 tenureAge=0 cpuTimeReconciles=514 timerArms=199 optBackgroundQueued=2 optBackgroundInstalled=2 optBackgroundDiscarded=0
+# total DeepRecursion 274328 us
+# process DeepRecursion wall_us=450522 peak_rss_kib=220816
+# run Perform inner=1
+Perform,1,222254
+# stats Perform scavenges=3 fullGCs=0 scavengeMicroseconds=1327 fullGCMicroseconds=0 oldBytesUsed=1435832 oldBudget=0 edenBytes=0 bytesAllocated=58472760 rememberedSetSize=-9 processSwitches=876 bytesTenured=1435832 weakSlotsCleared=0 contextsMaterialized=1060 frameFlushes=876 jitMethodsCompiled=78 jitBytecodesCompiled=2190 jitCompileMicroseconds=2573 jitCodeBytes=97904 jitCacheFlushes=0 jitEntries=1458 jitExits=1276 jitResumes=1315 jitOsrEntries=3 jitCompileFailures=3 jitInlineCacheMisses=227 jitInlineCacheLinks=102 jitPolymorphicCaches=6 jitMegamorphicSites=0 jitBlockCacheMisses=23 jitPrimitiveCalls=5297 jitFrameWalks=27985 optMethodsCompiled=27 optBytecodesCompiled=1046 optCompileMicroseconds=2283 optCodeBytes=33368 optDeoptimizations=0 optOsrEntries=177 optInvalidations=0 optCompileFailures=3 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=399 timerArms=223 optBackgroundQueued=0 optBackgroundInstalled=0 optBackgroundDiscarded=0
+# total Perform 222254 us
+# process Perform wall_us=398863 peak_rss_kib=102432
+# benchmark            runs   first_ms  steady_ms   total_ms
+# BinaryTrees             1      237.8      237.8      237.8
+# Fasta                   1      248.5      248.5      248.5
+# KNucleotide             1      142.2      142.2      142.2
+# ReverseComplement       1       98.1       98.1       98.1
+# SpectralNorm            1       90.3       90.3       90.3
+# Pidigits                1      189.8      189.8      189.8
+# Strings                 1      209.9      209.9      209.9
+# Dictionaries            1      229.4      229.4      229.4
+# OrderedCollections      1      142.8      142.8      142.8
+# Sorting                 1      459.0      459.0      459.0
+# Enumeration             1      144.1      144.1      144.1
+# PrintParse              1      465.4      465.4      465.4
+# Exceptions              1      449.7      449.7      449.7
+# Megamorphic             1      111.6      111.6      111.6
+# DeepRecursion           1      274.3      274.3      274.3
+# Perform                 1      222.3      222.3      222.3

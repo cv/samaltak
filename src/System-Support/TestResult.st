@@ -84,11 +84,14 @@ hasPassed
 
 !TestResult methodsFor: 'running'!
 runClasses: testClasses
-	| start classStart |
+	| start classStart trace |
 	start := Time millisecondClockValue.
+	trace := (Smalltalk vm getenv: 'SAMALTAK_TEST_TRACE') = '1'.
 	testClasses do: [:class |
 		classStart := Time millisecondClockValue.
-		class suite do: [:test | self runCase: test].
+		class suite do: [:test |
+			trace ifTrue: [Smalltalk vm stderrWrite: 'st_suite: starting ', test printString, (String with: Character lf)].
+			self runCase: test].
 		PrintsClassTimes == true ifTrue: [
 			Transcript show: 'test-time '; show: class name asString; show: ' ';
 				show: (Time millisecondClockValue - classStart) printString; cr]].

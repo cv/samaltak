@@ -1,6 +1,6 @@
 OptModule subclass: #OptRuntime
-	instanceVariableNames: 'ir builder passes regalloc codegen rtDeoptVals rtDeoptCount rtActMethod rtActClosure rtActRcv rtActPc rtActDepth rtActVals rtActCount rtOptYoung rtOptYoungCount rtOptYoungOverflow rtStatOptCompiled rtStatOptFailed rtStatOptBytecodes rtStatOptUs rtStatOptBytes rtStatDeopts rtStatOptOsr rtStatInvalidations rtAll rtAllCount rtSunkAct rtSunkStart rtSunkInfo rtSunkOrder rtSunkFirst rtSunkSelf rtSunkCount rtSunkUseVal rtSunkUseId rtSunkUseCount rtFloatVal rtFloatLoc rtFloatBits rtFloatCount rtWritten rtUnitStart rtUnitOsr rtUnitDepth rtUnits rtUnitCount rtVariantCount rtFailed rtTrace rtTraceSends rtStamp rtStatSends rtUnitFrame rtUnitSignature rtSigCtx rtSigCount threads rtBgThread rtBgState rtBgOk rtBgUnboxed rtBgWorkerUs rtBgInstalling rtBgHold rtBgStale rtBgGcStale rtBgFlushed rtBgYoung rtBgMethod rtBgLower rtBgPrev rtBgStart rtBgOsr rtBgDepth rtBgSignature rtBgStamp rtBgKey rtBgRedoKey rtStatBgJobs rtStatBgDiscarded rtStatBgUs rtStatBgDeferred'
-	classVariableNames: 'BG_DONE BG_IDLE BG_MIN_NODES BG_QUEUED OPT_MAX_UNITS OPT_MAX_VARIANT_UNITS OPT_MAX_VARIANTS OPT_MAX_GENERATIONS OPT_MAX_DEOPTS OPT_MAX_DEOPT_ACTS OPT_MAX_DEOPT_VALS OPT_MAX_HEADERS OPT_MAX_YOUNG'
+	instanceVariableNames: 'ir builder passes regalloc codegen rtDeoptVals rtDeoptCount rtActMethod rtActClosure rtActRcv rtActPc rtActDepth rtActVals rtActCount rtOptYoung rtOptYoungCount rtOptYoungOverflow rtStatOptCompiled rtStatOptFailed rtStatOptBytecodes rtStatOptUs rtStatOptBytes rtStatDeopts rtStatOptOsr rtStatInvalidations rtAll rtAllCount rtSunkAct rtSunkStart rtSunkInfo rtSunkOrder rtSunkFirst rtSunkSelf rtSunkCount rtSunkUseVal rtSunkUseId rtSunkUseCount rtFloatVal rtFloatLoc rtFloatBits rtFloatCount rtWritten rtUnitStart rtUnitOsr rtUnitDepth rtUnits rtUnitCount rtVariantCount rtFailed rtTrace rtTraceSends rtStamp rtStatSends rtUnitFrame rtUnitSignature rtSigCtx rtSigCount host scheduler rtBgStarted rtBgTried rtBgOwned rtBgStale rtBgEmit rtBgPrepared rtBgStop rtBgState rtBgOk rtBgMethod rtBgLower rtBgStamp rtBgEntry rtBgParams rtBgValid rtBgKey rtBgSyncOnly rtBgTestKey rtBgTestOutcome rtBgTestMode rtBgTestHold rtStatBgQueued rtStatBgInstalled rtStatBgDiscarded'
+	classVariableNames: 'OPT_MAX_UNITS OPT_MAX_VARIANT_UNITS OPT_MAX_VARIANTS OPT_MAX_GENERATIONS OPT_MAX_DEOPTS OPT_MAX_DEOPT_ACTS OPT_MAX_DEOPT_VALS OPT_MAX_HEADERS OPT_MAX_YOUNG'
 	package: 'VM-Jit'!
 
 OptRuntime comment: 'The optimizing tier''s side of the runtime (docs/jit.md, Optimizing tier): when to optimize (tierUp:), compiling (OptBuilder, OptPasses, OptRegalloc, OptCodegen), sends from optimized code, deoptimization (a guard failed: the registers are in the JitState; after a send: everything is in slots), rebuilding an optimized frame''s activations as frames (deoptimization) or Contexts (materializeAll), resuming an optimized frame the interpreter returns into, the GC roots of optimized code (its method and oop pool).
@@ -9,22 +9,21 @@ An optimized method''s header (JitMethod, mode opt) is linked from its method''s
 
 !OptRuntime class methodsFor: 'declaring'!
 declarations
-	^#((ir OptIR) (builder OptBuilder) (passes OptPasses) (regalloc OptRegalloc) (codegen OptCodegen)
-		(rtDeoptVals 'oop[OPT_MAX_DEOPT_VALS]') (rtDeoptCount int32_t)
-		(rtActMethod 'oop[OPT_MAX_DEOPT_ACTS]') (rtActClosure 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActRcv 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActPc 'int32_t[OPT_MAX_DEOPT_ACTS]')
-		(rtActDepth 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActVals 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActCount int32_t)
-		(rtOptYoung 'JitMethod *[OPT_MAX_YOUNG]') (rtOptYoungCount int32_t) (rtOptYoungOverflow bool)
-		(rtStatOptCompiled uint64_t) (rtStatOptFailed uint64_t) (rtStatOptBytecodes uint64_t) (rtStatOptUs uint64_t) (rtStatOptBytes uint64_t)
-		(rtStatDeopts uint64_t) (rtStatOptOsr uint64_t) (rtStatInvalidations uint64_t)
-		(rtAll 'JitMethod *[OPT_MAX_HEADERS]') (rtAllCount int32_t)
-		(rtSunkAct 'int32_t[64]') (rtSunkStart 'int32_t[64]') (rtSunkInfo 'int32_t[64]') (rtSunkOrder 'int32_t[64]') (rtSunkCount int32_t) (rtSunkFirst 'int32_t[64]') (rtSunkSelf 'int32_t[64]')
-		(rtSunkUseVal 'int32_t[OPT_MAX_DEOPT_VALS]') (rtSunkUseId 'int32_t[OPT_MAX_DEOPT_VALS]') (rtSunkUseCount int32_t)
-		(rtFloatVal 'int32_t[OPT_MAX_DEOPT_VALS]') (rtFloatLoc 'int32_t[OPT_MAX_DEOPT_VALS]') (rtFloatBits 'uint64_t[OPT_MAX_DEOPT_VALS]') (rtFloatCount int32_t) (rtWritten int32_t)
-		(rtUnitStart int32_t) (rtUnitOsr int32_t) (rtUnitDepth int32_t) (rtUnits 'JitMethod *[OPT_MAX_UNITS]') (rtUnitCount int32_t) (rtVariantCount int32_t) (rtFailed 'uint64_t[OPT_MAX_UNITS]') (rtTrace bool) (rtTraceSends bool) (rtStamp uint32_t) (rtStatSends uint64_t) (rtUnitFrame 'Frame *') (rtUnitSignature uint32_t) (rtSigCtx 'oop[8]') (rtSigCount int32_t)
-		(threads JitPlatform) (rtBgThread int32_t) (rtBgState atomic_int) (rtBgOk bool) (rtBgUnboxed bool) (rtBgWorkerUs uint64_t) (rtBgInstalling bool) (rtBgHold bool)
-		(rtBgStale bool) (rtBgGcStale bool) (rtBgFlushed bool) (rtBgYoung bool) (rtBgMethod oop) (rtBgLower 'JitMethod *') (rtBgPrev 'JitMethod *')
-		(rtBgStart int32_t) (rtBgOsr int32_t) (rtBgDepth int32_t) (rtBgSignature uint32_t) (rtBgStamp uint32_t) (rtBgKey uint64_t) (rtBgRedoKey uint64_t)
-		(rtStatBgJobs uint64_t) (rtStatBgDiscarded uint64_t) (rtStatBgUs uint64_t) (rtStatBgDeferred uint64_t))
+	^#((ir OptIR) (builder OptBuilder) (passes OptPasses) (regalloc OptRegalloc) (codegen OptCodegen) (rtDeoptVals 'oop[OPT_MAX_DEOPT_VALS]') (rtDeoptCount int32_t)
+		(rtActMethod 'oop[OPT_MAX_DEOPT_ACTS]') (rtActClosure 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActRcv 'int32_t[OPT_MAX_DEOPT_ACTS]')
+		(rtActPc 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActDepth 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActVals 'int32_t[OPT_MAX_DEOPT_ACTS]') (rtActCount int32_t)
+		(rtOptYoung 'JitMethod *[OPT_MAX_YOUNG]') (rtOptYoungCount int32_t) (rtOptYoungOverflow bool) (rtStatOptCompiled uint64_t) (rtStatOptFailed uint64_t)
+		(rtStatOptBytecodes uint64_t) (rtStatOptUs uint64_t) (rtStatOptBytes uint64_t) (rtStatDeopts uint64_t) (rtStatOptOsr uint64_t) (rtStatInvalidations uint64_t)
+		(rtAll 'JitMethod *[OPT_MAX_HEADERS]') (rtAllCount int32_t) (rtSunkAct 'int32_t[64]') (rtSunkStart 'int32_t[64]') (rtSunkInfo 'int32_t[64]')
+		(rtSunkOrder 'int32_t[64]') (rtSunkCount int32_t) (rtSunkFirst 'int32_t[64]') (rtSunkSelf 'int32_t[64]') (rtSunkUseVal 'int32_t[OPT_MAX_DEOPT_VALS]')
+		(rtSunkUseId 'int32_t[OPT_MAX_DEOPT_VALS]') (rtSunkUseCount int32_t) (rtFloatVal 'int32_t[OPT_MAX_DEOPT_VALS]') (rtFloatLoc 'int32_t[OPT_MAX_DEOPT_VALS]')
+		(rtFloatBits 'uint64_t[OPT_MAX_DEOPT_VALS]') (rtFloatCount int32_t) (rtWritten int32_t) (rtUnitStart int32_t) (rtUnitOsr int32_t) (rtUnitDepth int32_t)
+		(rtUnits 'JitMethod *[OPT_MAX_UNITS]') (rtUnitCount int32_t) (rtVariantCount int32_t) (rtFailed 'uint64_t[OPT_MAX_UNITS]') (rtTrace bool) (rtTraceSends bool)
+		(rtStamp uint32_t) (rtStatSends uint64_t) (rtUnitFrame 'Frame *') (rtUnitSignature uint32_t) (rtSigCtx 'oop[8]') (rtSigCount int32_t) (host JitPlatform)
+		(scheduler Scheduler) (rtBgStarted bool) (rtBgTried bool) (rtBgOwned bool) (rtBgStale bool) (rtBgEmit bool) (rtBgPrepared bool) (rtBgStop bool)
+		(rtBgState int32_t) (rtBgOk bool) (rtBgMethod oop) (rtBgLower 'JitMethod *') (rtBgStamp uint32_t) (rtBgEntry int32_t) (rtBgParams int32_t) (rtBgValid int32_t)
+		(rtBgKey uint64_t) (rtBgSyncOnly 'uint8_t[8192]') (rtBgTestKey uint64_t) (rtBgTestOutcome int32_t) (rtBgTestMode bool) (rtBgTestHold bool)
+		(rtStatBgQueued uint64_t) (rtStatBgInstalled uint64_t) (rtStatBgDiscarded uint64_t))
 !
 initialize
 	OPT_MAX_DEOPT_VALS := 8192.
@@ -35,217 +34,7 @@ initialize
 	OPT_MAX_GENERATIONS := 32.
 	OPT_MAX_VARIANTS := 16.
 	OPT_MAX_VARIANT_UNITS := 2048.
-	OPT_MAX_UNITS := 8192.
-	"background compilation: the helper waits, works on a job, or its result waits for the VM's thread"
-	BG_IDLE := 0.
-	BG_QUEUED := 1.
-	BG_DONE := 2.
-	"smaller IRs are cleaned up and allocated at once (some 15 µs on an X925): waiting for a later tier-up would cost more"
-	BG_MIN_NODES := 256
-! !
-
-!OptRuntime methodsFor: 'background compilation'!
-background
-	"Whether the unit a tier-up asks for is compiled in the background (docs/jit.md, Background compilation): the flag bg, no SAMALTAK_OPT_TRACE, and a helper thread, started the first time (none on UEFI, nor when the VM may run on one CPU only: then, as with -bg, the VM's thread compiles)."
-	<function>
-	(runtime flag: runtime bgFlag) ifFalse: [^false].
-	rtBgThread = 0 ifTrue: [
-		rtBgThread := 2.
-		((libc getenv: 'SAMALTAK_OPT_TRACE') isNull and: [threads jitThreadsAvailable and: [threads jitStartThread: (self functionPointer: #bgRun:)]]) ifTrue: [rtBgThread := 1]].
-	^rtBgThread = 1
-!
-bgRun: unused
-	"The helper thread: wait for a job, run the back end on its IR (backEnd:: passes and register allocation, nothing of the heap), hand the result back."
-	<function>
-	| ok t0 |
-	[threads jitWorkerLock.
-	 [(self atomicLoad: #rtBgState) = BG_QUEUED] whileFalse: [threads jitWorkerWait].
-	 threads jitWorkerUnlock.
-	 t0 := runtime nowUs.
-	 ok := self backEnd: false.
-	 threads jitWorkerLock.
-	 rtBgOk := ok.
-	 rtBgUnboxed := passes unboxed.
-	 rtBgWorkerUs := (runtime nowUs - t0) asUInt64.
-	 self atomicStore: #rtBgState value: BG_DONE.
-	 "bgDrain may wait for it"
-	 threads jitWorkerWake.
-	 threads jitWorkerUnlock] repeat.
-	^self null
-!
-bgRetryCount: m
-	"The count after which a tier-up deferred (the helper busy, or its job not installed yet) asks again."
-	| n |
-	n := self initialCount: m.
-	^n min: 64
-!
-bgOptimize: m start: s osr: t depth: d lower: h previous: p
-	"Compile m's unit s/t (see optimizeUnit:start:osr:depth:lower:previous:; s and t 0: the method) in the background: build its IR here (frontEnd:), have the helper clean it up and allocate it, and install it at a later tier-up (bgPoll). If the helper is busy the tier-up is deferred."
-	<function>
-	| t0 ok |
-	(self atomicLoad: #rtBgState) = BG_IDLE ifFalse: [
-		rtStatBgDeferred := rtStatBgDeferred + 1.
-		runtime counterFor: m put: (self bgRetryCount: m).
-		^self].
-	((s ~= 0 or: [t ~= 0]) and: [self unitsFull]) ifTrue: [^self].
-	self overLimit ifTrue: [^self].
-	t0 := runtime nowUs.
-	rtUnitStart := s.
-	rtUnitOsr := t.
-	rtUnitDepth := d.
-	ok := self frontEnd: m.
-	rtUnitStart := 0.
-	rtUnitOsr := 0.
-	rtStatOptUs := rtStatOptUs + (runtime nowUs - t0) asUInt64.
-	ok ifFalse: [
-		(libc getenv: 'SAMALTAK_OPT_BG_TRACE') notNull ifTrue: [libc fprintf: libc stderr format: 'opt bg: build failed (block %d, loop %d)
-' with: s with: t].
-		rtStatOptFailed := rtStatOptFailed + 1.
-		^self noteFailed: m start: s osr: t].
-	rtBgMethod := m.
-	rtBgLower := h.
-	rtBgPrev := p.
-	rtBgStart := s.
-	rtBgOsr := t.
-	rtBgDepth := d.
-	rtBgSignature := rtUnitSignature.
-	rtBgStamp := rtStamp.
-	rtBgKey := self failedKey: m start: s osr: t.
-	rtBgStale := false.
-	rtBgGcStale := false.
-	rtBgFlushed := false.
-	rtBgYoung := self bgMentionsYoung.
-	passes unboxOff: false.
-	"a small IR: the back end and the install now"
-	(ir nodeCount < BG_MIN_NODES and: [(libc getenv: 'SAMALTAK_OPT_BG_INLINE') isNull]) ifTrue: [
-		t0 := runtime nowUs.
-		rtBgOk := self backEnd: false.
-		rtStatOptUs := rtStatOptUs + (runtime nowUs - t0) asUInt64.
-		rtBgUnboxed := passes unboxed.
-		rtBgWorkerUs := 0.
-		self atomicStore: #rtBgState value: BG_DONE.
-		^self bgPoll].
-	rtStatBgJobs := rtStatBgJobs + 1.
-	"come back soon: the code may be ready"
-	runtime counterFor: m put: (self bgRetryCount: m).
-	"SAMALTAK_OPT_BG_INLINE: the back end here, the install deferred as in the background (debugging)"
-	(libc getenv: 'SAMALTAK_OPT_BG_INLINE') notNull ifTrue: [
-		rtBgOk := self backEnd: false.
-		rtBgUnboxed := passes unboxed.
-		rtBgWorkerUs := 0.
-		^self atomicStore: #rtBgState value: BG_DONE].
-	threads jitWorkerLock.
-	self atomicStore: #rtBgState value: BG_QUEUED.
-	threads jitWorkerWake.
-	threads jitWorkerUnlock
-!
-bgMentionsYoung
-	"The job's IR or builder results name a young object (a scavenge would move it: the job is dropped then)."
-	| nd a |
-	(self isYoung: rtBgMethod) ifTrue: [^true].
-	0 to: ir nodeCount - 1 do: [:n |
-		nd := ir node: n.
-		"ffiOwner: a bound FFI site's seed binding (OptBuilder>>boundFFICall:...), which code generation puts in the site"
-		((self isYoung: nd aux asUInt64) or: [(self isYoung: nd aux2 asUInt64) or: [(self isYoung: nd tcls) or: [self isYoung: nd ffiOwner]]]) ifTrue: [^true]].
-	0 to: ir actCount - 1 do: [:i |
-		a := ir act: i.
-		((self isYoung: a method) or: [self isYoung: a rcvClass]) ifTrue: [^true]].
-	^builder mentionsYoung
-!
-bgRedo: m start: s osr: t
-	"A background job of this unit was dropped after a GC, or failed where compiling it here would try again (twins on doubles): compile it on the VM's thread this once."
-	rtBgRedoKey = 0 ifTrue: [^false].
-	rtBgRedoKey = (self failedKey: m start: s osr: t) ifFalse: [^false].
-	"not while the helper has a job: the tier-up is deferred, and this unit compiled here later"
-	(self atomicLoad: #rtBgState) = BG_IDLE ifFalse: [^false].
-	rtBgRedoKey := 0.
-	^true
-!
-bgPoll
-	"At a tier-up: if the helper finished a job, install its code if what it was built on still holds (no GC moved what it names, no method or class change invalidated code, no flush; m's lower-tier code is still m's, and no other code took the unit's place), else drop it."
-	<function>
-	| ok |
-	(self atomicLoad: #rtBgState) = BG_DONE ifFalse: [^self].
-	rtBgHold ifTrue: [^self].
-	threads jitWorkerLock.
-	ok := rtBgOk.
-	rtStatBgUs := rtStatBgUs + rtBgWorkerUs.
-	threads jitWorkerUnlock.
-	rtBgFlushed ifTrue: [^self bgDrop].
-	ok ifFalse: [
-		(libc getenv: 'SAMALTAK_OPT_BG_TRACE') notNull ifTrue: [libc fprintf: libc stderr format: 'opt bg: back end failed (block %d, loop %d, unboxed %d)
-' with: rtBgStart with: rtBgOsr with: (rtBgUnboxed ifTrue: [1] ifFalse: [0])].
-		rtBgUnboxed
-			ifTrue: [rtBgRedoKey := rtBgKey]
-			ifFalse: [
-				rtStatOptFailed := rtStatOptFailed + 1.
-				self noteFailedKey: rtBgKey].
-		^self bgIdle].
-	rtBgStale ifTrue: [
-		rtBgGcStale ifTrue: [rtBgRedoKey := rtBgKey].
-		^self bgDrop].
-	self bgValid ifFalse: [^self bgDrop].
-	self bgInstall.
-	self bgIdle
-!
-bgIdle
-	self atomicStore: #rtBgState value: BG_IDLE
-!
-bgDrop
-	rtStatBgDiscarded := rtStatBgDiscarded + 1.
-	self bgIdle
-!
-bgValid
-	"The job's method still has the lower-tier code it was built for, and its unit is still to be compiled."
-	| h |
-	h := runtime lookup: rtBgMethod.
-	(h isNull or: [h ~= rtBgLower or: [(runtime hasCode: h) not]]) ifTrue: [^false].
-	(rtBgStart = 0 and: [rtBgOsr = 0]) ifTrue: [^h opt = 0].
-	self unitsFull ifTrue: [^false].
-	^(self unitOf: rtBgMethod start: rtBgStart osr: rtBgOsr) = rtBgPrev
-!
-bgInstall
-	"Generate the job's code from its allocated IR and install it as a synchronous compilation would (optimize:lower:, optimizeUnit:start:osr:depth:lower:previous:)."
-	| o |
-	(libc getenv: 'SAMALTAK_OPT_BG_TRACE') notNull ifTrue: [
-		libc fprintf: libc stderr format: 'opt bg: install (block %d, loop %d, %d nodes, %d us) ' with: rtBgStart with: rtBgOsr with: ir nodeCount with: rtBgWorkerUs asInt64.
-		interpreter printActivation: rtBgMethod receiver: memory nilOop closure: memory nilOop on: libc stderr].
-	rtUnitSignature := rtBgSignature.
-	rtBgInstalling := true.
-	(rtBgStart = 0 and: [rtBgOsr = 0])
-		ifTrue: [
-			o := self optimize: rtBgMethod lower: rtBgLower.
-			o isNull ifTrue: [self noteFailedKey: rtBgKey]]
-		ifFalse: [
-			o := self optimizeUnit: rtBgMethod start: rtBgStart osr: rtBgOsr depth: rtBgDepth lower: rtBgLower previous: rtBgPrev.
-			o isNull ifTrue: [self noteFailedKey: rtBgKey]].
-	rtBgInstalling := false.
-	rtUnitSignature := 0.
-	((libc getenv: 'SAMALTAK_OPT_BG_TRACE') notNull and: [o isNull or: [(runtime hasCode: o) not]]) ifTrue: [libc fputs: 'opt bg: install failed
-' to: libc stderr]
-!
-bgStale
-	"What a job not installed yet was built on may no longer hold (a method or class change, become, a mode or flag change)."
-	(self atomicLoad: #rtBgState) = BG_IDLE ifFalse: [rtBgStale := true]
-!
-bgQuiesce
-	"Before a compilation on this thread other than a job's install (it builds over the helper's IR): wait for the helper, and drop its job if it has one."
-	<function>
-	rtBgThread = 1 ifFalse: [^self].
-	(self atomicLoad: #rtBgState) = BG_IDLE ifTrue: [^self].
-	threads jitWorkerLock.
-	[(self atomicLoad: #rtBgState) = BG_QUEUED] whileTrue: [threads jitWorkerWait].
-	threads jitWorkerUnlock.
-	self bgDrop
-!
-bgState
-	"For jitParameters: -1 no background compilation (bg off, or no helper thread: it is started now if it can be), else the helper's state (BG_IDLE, BG_QUEUED, BG_DONE)."
-	self background ifFalse: [^-1].
-	^(self atomicLoad: #rtBgState) asInt64
-!
-bgHold: aBoolean
-	"Tests: while held, a finished job is not installed (nor dropped) at tier-ups."
-	rtBgHold := aBoolean
+	OPT_MAX_UNITS := 8192
 ! !
 
 !OptRuntime methodsFor: 'statistics'!
@@ -274,11 +63,10 @@ statInvalidations
 	^rtStatInvalidations
 !
 stat: i
-	"vmStats' order: optimized, bytecodes, µs, code bytes, deoptimizations, OSR entries, invalidations, failures, sends through the runtime; background jobs, jobs dropped, µs on the helper thread, tier-ups deferred while it was busy."
-	i = 12 ifTrue: [^rtStatBgDeferred asInt64].
-	i = 11 ifTrue: [^rtStatBgUs asInt64].
-	i = 10 ifTrue: [^rtStatBgDiscarded asInt64].
-	i = 9 ifTrue: [^rtStatBgJobs asInt64].
+	"vmStats' order: optimized, bytecodes, µs, code bytes, deoptimizations, OSR entries, invalidations, failures, sends through the runtime; background queued, installed and discarded."
+	i = 9 ifTrue: [^rtStatBgQueued asInt64].
+	i = 10 ifTrue: [^rtStatBgInstalled asInt64].
+	i = 11 ifTrue: [^rtStatBgDiscarded asInt64].
 	i = 8 ifTrue: [^rtStatSends asInt64].
 	i = 0 ifTrue: [^rtStatOptCompiled asInt64].
 	i = 1 ifTrue: [^rtStatOptBytecodes asInt64].
@@ -352,22 +140,23 @@ tierUp: f loop: loop
 	"f's method ran out of its count at f's pc (synced), its entry or (loop ~= 0) a loop head: answer 0 to go on in the lower tier, 1 to leave, or where f continues in optimized code (at a loop head: on-stack replacement)."
 	<function>
 	<var: #o type: 'JitMethod *'>
-	| m h o s k |
+	| m h o s k defer count |
+	rtBgOwned ifTrue: [self bgPoll].
+	"Do not wait for scratch at an opportunistic tier-up. Still look up and enter code already installed."
+	defer := rtBgOwned and: [rtBgTestMode not].
 	m := f method.
 	"the count's slot is shared by methods whose hashes meet there, and more units of m may follow (its blocks, its loops, frames resumed in the lower tier): it starts over whatever happens; failures are remembered per unit"
-	runtime counterFor: m put: (self initialCount: m).
-	"a job the helper finished: its code first"
-	self bgPoll.
+	count := self initialCount: m.
+	runtime counterFor: m put: (defer ifTrue: [count min: 64] ifFalse: [count]).
 	h := runtime lookup: m.
 	(runtime hasCode: h) ifFalse: [^0].
 	f code = (self cCoerce: h to: 'uint64_t') ifFalse: [^0].
 	s := f closure = memory nilOop ifTrue: [0] ifFalse: [(self intVal: (self loadRef: f closure at: BC_STARTPC)) asInt32].
-	(s = 0 and: [h opt = 0 and: [(self failed: m start: 0 osr: 0) not]]) ifTrue: [
-		(self background and: [(self bgRedo: m start: 0 osr: 0) not])
-			ifTrue: [self bgOptimize: m start: 0 osr: 0 depth: 0 lower: h previous: self null]
-			ifFalse: [(self optimize: m lower: h) isNull ifTrue: [self noteFailed: m start: 0 osr: 0]]].
+	(defer not and: [s = 0 and: [h opt = 0 and: [(self failed: m start: 0 osr: 0) not]]]) ifTrue: [
+		(loop = 0 and: [(runtime flag: runtime bgFlag) and: [self bgRequest: m lower: h]]) ifFalse: [
+			(self optimize: m lower: h) isNull ifTrue: [self noteFailed: m start: 0 osr: 0]]].
 	"a block whose loop ran out of the count is optimized too, as a method is: else, the count running out in its loops rather than at its entries, each of its activations would run its lower tier code up to the loop and enter the loop's unit there"
-	(s ~= 0 and: [loop ~= 0]) ifTrue: [self optimizeBlock: m start: s lower: h].
+	(defer not and: [s ~= 0 and: [loop ~= 0]]) ifTrue: [self optimizeBlock: m start: s lower: h].
 	k := loop = 0 ifTrue: [0] ifFalse: [f pc + 1].
 	"a married frame's temps may change through its Context (blocks it made): a unit of its own keeps those in the frame"
 	(k ~= 0 and: [f ctx ~= memory nilOop and: [self makesClosures: m start: s]]) ifTrue: [k := k + 16r10000].
@@ -378,18 +167,12 @@ tierUp: f loop: loop
 		ifFalse: [
 			o := self unitOf: m start: s osr: k.
 			"a failed compilation leaves a header without code: not compiled again (an invalidated one is)"
-			((o isNull or: [(runtime hasCode: o) and: [(self isAlive: o) not and: [o generation < OPT_MAX_GENERATIONS]]]) and: [(self failed: m start: s osr: k) not]) ifTrue: [
+			(defer not and: [(o isNull or: [(runtime hasCode: o) and: [(self isAlive: o) not and: [o generation < OPT_MAX_GENERATIONS]]]) and: [(self failed: m start: s osr: k) not]]) ifTrue: [
 				"a loop's unit may inline closures this frame made"
 				k ~= 0 ifTrue: [rtUnitFrame := f].
-				(self background and: [(self bgRedo: m start: s osr: k) not])
-					ifTrue: [
-						self bgOptimize: m start: s osr: k depth: f sp lower: h previous: o.
-						"a small one is installed already"
-						o := self unitOf: m start: s osr: k]
-					ifFalse: [
-						o := self optimizeUnit: m start: s osr: k depth: f sp lower: h previous: o.
-						o isNull ifTrue: [self noteFailed: m start: s osr: k]].
-				rtUnitFrame := self null]].
+				o := self optimizeUnit: m start: s osr: k depth: f sp lower: h previous: o.
+				rtUnitFrame := self null.
+				o isNull ifTrue: [self noteFailed: m start: s osr: k]]].
 	rtUnitSignature := 0.
 	(o isNull or: [(self isAlive: o) not]) ifTrue: [^0].
 	k ~= 0 ifTrue: [rtStatOptOsr := rtStatOptOsr + 1].
@@ -404,10 +187,6 @@ optimizeBlock: m start: s lower: h
 	| o |
 	o := self unitOf: m start: s osr: 0.
 	((o isNull or: [(runtime hasCode: o) and: [(self isAlive: o) not and: [o generation < OPT_MAX_GENERATIONS]]]) and: [(self failed: m start: s osr: 0) not]) ifFalse: [^self].
-	"in the background as the loop's unit is: the helper takes one job, so the loop's unit follows at a later tier-up"
-	(self background and: [(self bgRedo: m start: s osr: 0) not]) ifTrue: [
-		self bgOptimize: m start: s osr: 0 depth: 0 lower: h previous: o.
-		^self].
 	o := self optimizeUnit: m start: s osr: 0 depth: 0 lower: h previous: o.
 	o isNull ifTrue: [self noteFailed: m start: s osr: 0]
 !
@@ -441,7 +220,7 @@ signatureOf: f method: m
 	<returns: 'uint32_t'>
 	| w c |
 	w := self closureSignatureOf: f.
-	c := interpreter receiverClass: (f fp at: -1).
+	c := interpreter receiverClass: (memory follow: (f fp at: -1)).
 	c = (self loadRef: m at: CM_CLASS) ifTrue: [^w].
 	w := ((self mix: w asUInt64 with: (self hashOf: c) asUInt64 + 1) bitAnd: 16rFFFFFFFF) asUInt32.
 	w = 0 ifTrue: [^1].
@@ -570,11 +349,8 @@ failed: m start: s osr: t
 	^false
 !
 noteFailed: m start: s osr: t
-	self noteFailedKey: (self failedKey: m start: s osr: t)
-!
-noteFailedKey: k
 	| key i n |
-	key := k bitOr: 1 << 63.
+	key := (self failedKey: m start: s osr: t) bitOr: 1 << 63.
 	i := ((key bitXor: key >> 29) bitAnd: OPT_MAX_UNITS - 1) asInt32.
 	n := 0.
 	[(rtFailed at: i) ~= 0] whileTrue: [
@@ -600,7 +376,9 @@ optimizeUnit: m start: s osr: t depth: d lower: h previous: p
 	<function>
 	| o t0 i |
 	self unitsFull ifTrue: [^self null].
-	rtBgInstalling ifFalse: [self bgQuiesce].
+	rtAllCount >= OPT_MAX_HEADERS ifTrue: [
+		runtime requestFlush.
+		^self null].
 	rtUnitStart := s.
 	rtUnitOsr := t.
 	rtUnitDepth := d.
@@ -610,16 +388,13 @@ optimizeUnit: m start: s osr: t depth: d lower: h previous: p
 	rtUnitStart := 0.
 	rtUnitOsr := 0.
 	o isNull ifTrue: [^self null].
-	rtAllCount < OPT_MAX_HEADERS
-		ifTrue: [
-			rtAll at: rtAllCount put: o.
-			rtAllCount := rtAllCount + 1]
-		ifFalse: [runtime requestFlush].
+	rtAll at: rtAllCount put: o.
+	rtAllCount := rtAllCount + 1.
 	cache beginWriting.
 	o lower: (self cCoerce: h to: 'uint64_t').
 	o blockStart: s asUInt32.
 	o osrPc: t asUInt32.
-	o stamp: self compileStamp.
+	o stamp: rtStamp.
 	p notNull ifTrue: [o generation: p generation + 1].
 	o methodHash: (self hashOf: m) asUInt32.
 	o signature: rtUnitSignature.
@@ -652,55 +427,51 @@ optimize: m lower: h
 	"Compile m with the optimizer, link it to its lower-tier header h and install it; null if it could not."
 	<function>
 	| o t0 |
-	rtBgInstalling ifFalse: [self bgQuiesce].
+	rtAllCount >= OPT_MAX_HEADERS ifTrue: [
+		runtime requestFlush.
+		^self null].
 	t0 := runtime nowUs.
 	o := runtime compile: m mode: runtime optMode notes: runtime notes.
 	rtStatOptUs := rtStatOptUs + (runtime nowUs - t0) asUInt64.
-	o isNull ifTrue: [^self null].
-	rtAllCount < OPT_MAX_HEADERS
-		ifTrue: [
-			rtAll at: rtAllCount put: o.
-			rtAllCount := rtAllCount + 1]
-		ifFalse: [runtime requestFlush].
+	(o isNull or: [rtBgEmit and: [(runtime hasCode: o) not]]) ifTrue: [^self null].
+	rtAll at: rtAllCount put: o.
+	rtAllCount := rtAllCount + 1.
 	cache beginWriting.
 	h opt: (self cCoerce: o to: 'uint64_t').
 	o lower: (self cCoerce: h to: 'uint64_t').
-	o stamp: self compileStamp.
+	o stamp: (rtBgEmit ifTrue: [rtBgStamp] ifFalse: [rtStamp]).
 	cache endWriting.
 	self noteYoung: o.
 	(runtime hasCode: o) ifFalse: [^self null].
 	runtime codeChanged: m.
 	^o
 !
-compileStamp
-	"What the feedback had seen when the code being installed was built: now, or when its background job was made."
-	rtBgInstalling ifTrue: [^rtBgStamp].
-	^rtStamp
-!
-overLimit
-	"SAMALTAK_OPT_LIMIT=n: no more than n optimized compilations (to bisect)."
-	| limit |
-	limit := libc getenv: 'SAMALTAK_OPT_LIMIT'.
-	^limit notNull and: [rtStatOptCompiled >= (libc atol: limit) asUInt64]
-!
 compile: m
-	"Emit optimized code for m at the assembler's pc (JitRuntime>>compile:mode:notes:); answer whether it could. Installing a background job (bgInstall): its IR is built and allocated already, only the code is generated."
+	"Emit optimized code for m at the assembler's pc (JitRuntime>>compile:mode:notes:); answer whether it could."
 	<function>
-	| ok trace |
-	rtBgInstalling ifTrue: [
+	| ok trace limit |
+	rtBgEmit ifTrue: [
+		rtTrace := false.
+		rtTraceSends := false.
 		ok := codegen generate: m act: 0.
 		analysis analyze: m.
 		ok ifFalse: [rtStatOptFailed := rtStatOptFailed + 1].
 		^ok].
+	rtBgOwned ifTrue: [self bgQuiesce].
 	trace := (libc getenv: 'SAMALTAK_OPT_TRACE') notNull.
 	rtTrace := trace.
 	rtTraceSends := (libc getenv: 'SAMALTAK_OPT_SENDS') notNull.
-	self overLimit ifTrue: [^false].
+	limit := libc getenv: 'SAMALTAK_OPT_LIMIT'.
+	(limit notNull and: [rtStatOptCompiled >= (libc atol: limit) asUInt64]) ifTrue: [^false].
 	trace ifTrue: [
 		libc fprintf: libc stderr format: 'opt: (block %d, loop %d) ' with: rtUnitStart with: rtUnitOsr.
 		interpreter printActivation: m receiver: memory nilOop closure: memory nilOop on: libc stderr].
+	builder frame: rtUnitFrame.
+	builder foreign: rtUnitSignature ~= 0.
 	passes unboxOff: false.
-	ok := self buildAndAllocate: m trace: trace.
+	ok := rtBgPrepared
+		ifTrue: [self allocateBuiltIRTrace: trace]
+		ifFalse: [self buildAndAllocate: m trace: trace].
 	"twins on doubles that make the compilation fail: again without them"
 	(ok not and: [passes unboxed]) ifTrue: [
 		passes unboxOff: true.
@@ -721,20 +492,9 @@ compile: m
 !
 buildAndAllocate: m trace: trace
 	"The unit's IR built, cleaned up and allocated; answer whether it could be."
-	^(self frontEnd: m) and: [self backEnd: trace]
+	^(builder build: m start: rtUnitStart osr: (rtUnitOsr bitAnd: 16rFFFF) - 1 depth: rtUnitDepth resident: (rtUnitOsr bitAnd: 16r10000) ~= 0) and: [self allocateBuiltIRTrace: trace]
 !
-frontEnd: m
-	"The unit's IR built, on the VM's thread (the builder reads methods, classes, the type feedback, a loop unit's frame), with what the passes would read of them taken (OptIR>>snapshot); answer whether it could be."
-	<function>
-	builder frame: rtUnitFrame.
-	builder foreign: rtUnitSignature ~= 0.
-	(builder build: m start: rtUnitStart osr: (rtUnitOsr bitAnd: 16rFFFF) - 1 depth: rtUnitDepth resident: (rtUnitOsr bitAnd: 16r10000) ~= 0) ifFalse: [^false].
-	ir snapshot.
-	^true
-!
-backEnd: trace
-	"The IR cleaned up (OptPasses) and allocated (OptRegalloc); answer whether it could be. Reads and writes the IR, the passes' and the allocator's arrays and the builder's results, nothing else: the helper thread runs it for a background job."
-	<function>
+allocateBuiltIRTrace: trace
 	passes cleanup: builder entryBlock.
 	trace ifTrue: [ir print].
 	^ir full not and: [regalloc allocate: builder paramSlots valid: builder validSlots]
@@ -824,6 +584,9 @@ send: f index: k site: key
 		interpreter printActivation: h method receiver: memory nilOop closure: memory nilOop on: libc stderr].
 	base := f fp + h slots asInt64.
 	r := base at: 0.
+	(gc forwardersExist and: [memory isForwarder: r]) ifTrue: [
+		r := memory follow: r.
+		base at: 0 put: r].
 	kind = 2 ifTrue: [
 		r := runtime specialFast: sp base: base.
 		r ~= 0 ifTrue: [
@@ -844,7 +607,8 @@ send: f index: k site: key
 	(e cls = cls and: [e sel = key]) ifFalse: [
 		e := interpreter siteEntry: (self cCoerce: key to: 'uint8_t *') class: cls selector: sel.
 		e isNull ifTrue: [^self doesNotUnderstand: sel class: cls frame: f index: k argc: n]].
-	(e kind bitAnd: runtime kConst) ~= 0 ifTrue: [
+	((e kind bitAnd: runtime kConst) ~= 0 and: [gc forwardersExist not or: [e lits = (self slotsOf: (self literalsOf: e method))]]) ifTrue: [
+		"(the cached constant is stale if becomeForward: forwarded the method's literal Array since)"
 		e qconst ~= 0 ifTrue: [base at: 0 put: e qconst].
 		^self sent: f].
 	((e kind bitAnd: runtime kQuick) ~= 0 and: [n = 0 and: [(self isPtr: r) and: [(self formatOf: r) <= F_FIXVAR and: [(self numSlots: r) > e quick asUInt32]]]]) ifTrue: [
@@ -1084,7 +848,7 @@ noteHoisted: rec of: h frame: f
 	rtDeoptCount := 0.
 	k := self value: (rec at: 2) - 1 h: h frame: f regs: runtime state dump.
 	sig := self signatureAt: m pc: pc.
-	feedback noteSend: m pc: pc class: (interpreter receiverClass: (rtDeoptVals at: k)).
+	feedback noteSend: m pc: pc class: (interpreter receiverClass: (self followed: (rtDeoptVals at: k))).
 	^(self signatureAt: m pc: pc) ~= sig or: [(feedback siteAt: m pc: pc) stamp > h stamp]
 !
 signatureAt: m pc: pc
@@ -1105,10 +869,10 @@ noteReceiverAt: m pc: pc
 		ifTrue: [(p at: 1) asInt64]
 		ifFalse: [(g sp - (analysis sendArgcOf: p) - 1) asInt64].
 	i >= 0 ifTrue: [
-		feedback noteSend: m pc: pc class: (interpreter receiverClass: (g fp at: i)).
+		feedback noteSend: m pc: pc class: (interpreter receiverClass: (self followed: (g fp at: i))).
 		(libc getenv: 'SAMALTAK_OPT_TRACE') notNull ifTrue: [
-			libc fprintf: libc stderr format: 'deopt receiver %lld (Array %lld): ' with: (interpreter receiverClass: (g fp at: i)) with: memory clsArray.
-			interpreter printClassName: (interpreter receiverClass: (g fp at: i)) on: libc stderr.
+			libc fprintf: libc stderr format: 'deopt receiver %lld (Array %lld): ' with: (interpreter receiverClass: (self followed: (g fp at: i))) with: memory clsArray.
+			interpreter printClassName: (interpreter receiverClass: (self followed: (g fp at: i))) on: libc stderr.
 			libc fputc: 10 to: libc stderr]]
 !
 operandFlagsAt: m pc: pc
@@ -1208,7 +972,7 @@ writeFrames: fi from: fp0
 		m := rtActMethod at: i.
 		d := rtActDepth at: i.
 		i > 0 ifTrue: [fp := fp + (rtActDepth at: i - 1) + 1].
-		fp at: -1 put: (rtDeoptVals at: (rtActRcv at: i)).
+		fp at: -1 put: (self followed: (rtDeoptVals at: (rtActRcv at: i))).
 		0 to: d - 1 do: [:s | fp at: s put: (rtDeoptVals at: (rtActVals at: i) + s)].
 		cl := (rtActClosure at: i) >= 0 ifTrue: [rtDeoptVals at: (rtActClosure at: i)] ifFalse: [memory nilOop].
 		(i >= rtWritten and: [i > 0]) ifTrue: [g ctx: memory nilOop].
@@ -1218,7 +982,7 @@ writeFrames: fi from: fp0
 		g fp: fp.
 		g ip: (self methodBytecodes: m) + (rtActPc at: i).
 		g pc: (rtActPc at: i).
-		g lits: (self slotsOf: (self loadRef: m at: CM_LITERALS)).
+		g lits: (self slotsOf: (self literalsOf: m)).
 		g sp: d].
 	rtWritten := rtActCount.
 	interpreter nframes: fi + rtActCount.
@@ -1504,7 +1268,7 @@ materialize: f
 		s at: CTX_STACKP put: (self intOop: (rtActDepth at: i)).
 		s at: CTX_METHOD put: (rtActMethod at: i).
 		s at: CTX_CLOSURE put: ((rtActClosure at: i) >= 0 ifTrue: [rtDeoptVals at: (rtActClosure at: i)] ifFalse: [memory nilOop]).
-		s at: CTX_RECEIVER put: (rtDeoptVals at: (rtActRcv at: i)).
+		s at: CTX_RECEIVER put: (self followed: (rtDeoptVals at: (rtActRcv at: i))).
 		0 to: (rtActDepth at: i) - 1 do: [:j | s at: CTX_FIXED + j put: (rtDeoptVals at: (rtActVals at: i) + j)].
 		gc rememberIfOld: c.
 		interpreter activeCtx: c].
@@ -1563,10 +1327,6 @@ resume: f
 youngRoots: fn
 	<function>
 	| n o |
-	"a scavenge moves the young objects a background job may name"
-	(rtBgYoung and: [(self atomicLoad: #rtBgState) ~= BG_IDLE]) ifTrue: [
-		rtBgStale := true.
-		rtBgGcStale := true].
 	self decodedRoots: fn.
 	rtOptYoungOverflow ifTrue: [^self allPools: fn].
 	rtOptYoungCount = 0 ifTrue: [^self].
@@ -1594,10 +1354,6 @@ stillYoung: o
 !
 allRoots: fn
 	<function>
-	"a full GC or become may move any object a background job names"
-	(self atomicLoad: #rtBgState) = BG_IDLE ifFalse: [
-		rtBgStale := true.
-		rtBgGcStale := true].
 	self decodedRoots: fn.
 	self allPools: fn
 !
@@ -1632,11 +1388,6 @@ roots: o fn: fn
 flushed
 	"The code cache was flushed."
 	<function>
-	"a background job's lower-tier header is gone"
-	(self atomicLoad: #rtBgState) = BG_IDLE ifFalse: [
-		rtBgStale := true.
-		rtBgFlushed := true].
-	rtBgRedoKey := 0.
 	rtOptYoungCount := 0.
 	rtOptYoungOverflow := false.
 	rtAllCount := 0.
@@ -1672,13 +1423,263 @@ invalidateSelector: sel
 	"A method for sel was added or removed: optimized code that inlined or speculated on a send of sel."
 	<function>
 	| o |
-	self bgStale.
+	self bgInvalidate.
 	0 to: rtAllCount - 1 do: [:i |
 		o := rtAll at: i.
 		0 to: o depCount asInt64 - 1 do: [:k | (self poolAt: (o deps at: k) of: o) = sel ifTrue: [self invalidate: o]]]
 !
+followed: o
+	"o, or its target if o is a forwarder (becomeForward:)."
+	gc forwardersExist ifFalse: [^o].
+	^memory follow: o
+!
+invalidateEmbedding: o
+	"becomeForward: made o a forwarder: code with o in its pool is invalidated (it may have folded o's class or fields). A young o can only be in the pools of the units scavenges visit."
+	<function>
+	((self isYoung: o) and: [rtOptYoungOverflow not])
+		ifTrue: [0 to: rtOptYoungCount - 1 do: [:i | self invalidate: (rtOptYoung at: i) ifPoolHas: o]]
+		ifFalse: [0 to: rtAllCount - 1 do: [:i | self invalidate: (rtAll at: i) ifPoolHas: o]]
+!
+invalidate: h ifPoolHas: o
+	| pool found |
+	(self isAlive: h) ifFalse: [^self].
+	pool := self cCoerce: h codeStart + h poolOffset to: 'oop *'.
+	found := false.
+	0 to: h poolCount asInt64 - 1 do: [:k | (pool at: k) = o ifTrue: [found := true]].
+	found ifTrue: [self invalidate: h]
+!
 invalidateAll
 	<function>
-	self bgStale.
+	self bgInvalidate.
 	0 to: rtAllCount - 1 do: [:i | self invalidate: (rtAll at: i)]
 !
+noteMethodAssets
+	<function>
+	| h cm d |
+	cm := memory special: SO_COMPILEDMETHOD.
+	0 to: rtAllCount - 1 do: [:i |
+		h := rtAll at: i.
+		(self isAlive: h) ifTrue: [
+			gc noteMethodAssets: h method.
+			0 to: h depCount asInt64 - 1 do: [:k |
+				d := self poolAt: (h deps at: k) of: h.
+				((self isPtr: d) and: [(self rawClass: d) = cm]) ifTrue: [gc noteMethodAssets: d]]]]
+!
+usesMethodAsset: o
+	<function>
+	| h cm d |
+	cm := memory special: SO_COMPILEDMETHOD.
+	0 to: rtAllCount - 1 do: [:i |
+		h := rtAll at: i.
+		(self isAlive: h) ifTrue: [
+			(interpreter method: h method usesAsset: o) ifTrue: [^true].
+			0 to: h depCount asInt64 - 1 do: [:k |
+				d := self poolAt: (h deps at: k) of: h.
+				((self isPtr: d) and: [(self rawClass: d) = cm and: [interpreter method: d usesAsset: o]]) ifTrue: [^true]]]].
+	^false
+! !
+
+!OptRuntime methodsFor: 'background compilation'!
+bgStart
+	"VM thread only. Never start on a status query or when unsupported; no retry after startup failure."
+	rtBgTried ifFalse: [
+		rtBgTried := true.
+		((libc getenv: 'SAMALTAK_OPT_TRACE') isNull and: [
+			(libc getenv: 'SAMALTAK_OPT_SENDS') isNull and: [
+			(libc getenv: 'SAMALTAK_OPT_LIMIT') isNull and: [
+			runtime notes not and: [host jitWorkerStart: (self functionPointer: #bgRun:)]]]]) ifTrue: [
+			rtBgStarted := true.
+			rtBgTestMode := (libc getenv: 'SAMALTAK_OPT_BG_TEST') notNull]].
+	^rtBgStarted
+!
+bgRun: unused
+	"The mutex hands exclusive scratch ownership to the worker at state 1 and back at 2. No builder, codegen, time, or other VM state here."
+	<function>
+	<var: #unused type: 'void *'>
+	<returns: 'void *'>
+	| ok |
+	host jitWorkerLock.
+	[true] whileTrue: [
+		[rtBgState ~= 1 and: [rtBgStop not]] whileTrue: [host jitWorkerWait].
+		rtBgStop ifTrue: [
+			host jitWorkerUnlock.
+			^self null].
+		host jitWorkerUnlock.
+		passes cleanup: rtBgEntry.
+		ok := ir full not and: [regalloc allocate: rtBgParams valid: rtBgValid].
+		host jitWorkerLock.
+		rtBgOk := ok.
+		rtBgState := 2.
+		host jitWorkerWake].
+	^self null
+!
+bgRequest: m lower: h
+	"True if handled here; false if the caller should compile synchronously."
+	<function>
+	| ok key count |
+	(runtime flushPending or: [runtime notes]) ifTrue: [^false].
+	"Use the baseline's bytecode count, not a scan or VM-side IR build, to skip cheap methods. The targeted lifecycle test may force a job."
+	(h bytecodes < 48 and: [rtBgTestMode not and: [rtBgTestKey = 0]]) ifTrue: [^false].
+	self bgStart ifFalse: [^false].
+	key := self failedKey: m start: 0 osr: 0.
+	rtBgTestMode ifTrue: [key ~= rtBgTestKey ifTrue: [^true]].
+	(self bgSyncOnly: key) ifTrue: [^false].
+	count := self initialCount: m.
+	rtBgOwned ifTrue: [
+		runtime counterFor: m put: (count min: 64).
+		^true].
+	scheduler pauseCharging.
+	builder frame: self null.
+	builder foreign: false.
+	ok := builder build: m start: 0 osr: -1 depth: 0 resident: false.
+	(ok and: [ir hasBoundForeignCall not]) ifTrue: [ir snapshotPassInputsUnbox: true].
+	scheduler resumeCharging.
+	ok ifFalse: [
+		"Cleanup did not run: there is no unboxing failure to retry."
+		rtStatOptFailed := rtStatOptFailed + 1.
+		self noteFailed: m start: 0 osr: 0.
+		^true].
+	ir hasBoundForeignCall ifTrue: [
+		"Finish this build with live inputs on the VM thread."
+		rtBgPrepared := true.
+		ok := (self optimize: m lower: h) notNull.
+		rtBgPrepared := false.
+		ok ifFalse: [self noteFailed: m start: 0 osr: 0].
+		^true].
+	rtBgMethod := m.
+	rtBgLower := h.
+	rtBgStamp := rtStamp.
+	rtBgKey := key.
+	rtBgEntry := builder entryBlock.
+	rtBgParams := builder paramSlots.
+	rtBgValid := builder validSlots.
+	rtBgOwned := true.
+	rtBgStale := false.
+	rtBgTestOutcome := 0.
+	rtBgTestHold := rtBgTestMode.
+	passes useSnapshot: true.
+	runtime counterFor: m put: (count min: 64).
+	host jitWorkerLock.
+	rtBgState := 1.
+	rtStatBgQueued := rtStatBgQueued + 1.
+	host jitWorkerWake.
+	host jitWorkerUnlock.
+	^true
+!
+bgInvalidate
+	"VM thread only: the job may finish, but never inspect its oop or cache references again."
+	<function>
+	rtBgOwned ifTrue: [rtBgStale := true]
+!
+bgWait
+	"Wait for a worker-owned job to return the scratch slot."
+	<function>
+	host jitWorkerLock.
+	[rtBgState = 1] whileTrue: [host jitWorkerWait].
+	host jitWorkerUnlock
+!
+bgReset
+	"Only after completion, with no new request possible on this VM thread."
+	<function>
+	rtBgOwned := false.
+	rtBgMethod := 0.
+	rtBgLower := self null.
+	passes useSnapshot: false.
+	host jitWorkerLock.
+	rtBgState := 0.
+	host jitWorkerUnlock
+!
+bgSyncOnly: key
+	"One monotone bit per hash bucket. GC and flush cannot lose a fallback; collisions only select the synchronous compiler."
+	| bucket bits |
+	bucket := (key >> 32) bitAnd: 16rFFFF.
+	bits := rtBgSyncOnly at: bucket >> 3.
+	^(bits bitAnd: 1 << (bucket bitAnd: 7)) ~= 0
+!
+bgNoteDiscard
+	<function>
+	| bucket i |
+	bucket := (rtBgKey >> 32) bitAnd: 16rFFFF.
+	i := bucket >> 3.
+	rtBgSyncOnly at: i put: ((rtBgSyncOnly at: i) bitOr: 1 << (bucket bitAnd: 7)) asUInt8.
+	rtStatBgDiscarded := rtStatBgDiscarded + 1.
+	rtBgTestOutcome := 4
+!
+bgDiscard
+	<function>
+	self bgNoteDiscard.
+	self bgReset
+!
+bgQuiesce
+	"Before synchronous compilation reuses the slot, the cache is flushed, or scratch is released."
+	<function>
+	rtBgOwned ifFalse: [^self].
+	self bgWait.
+	self bgDiscard
+!
+bgPoll
+	"On the VM thread only, at a tier-up. Tests can hold the result until the next explicit poll."
+	<function>
+	| ready |
+	rtBgTestHold ifTrue: [^self].
+	host jitWorkerLock.
+	ready := rtBgState = 2.
+	host jitWorkerUnlock.
+	ready ifTrue: [self bgComplete]
+!
+bgComplete
+	"Only after the mutex has handed back the slot. Check staleness before touching any oop or header."
+	<function>
+	| m h o |
+	(rtBgStale or: [runtime flushPending or: [rtBgOk not]]) ifTrue: [^self bgDiscard].
+	m := rtBgMethod.
+	h := runtime lookup: m.
+	(h ~= rtBgLower or: [(runtime hasCode: h) not or: [h opt ~= 0]]) ifTrue: [^self bgDiscard].
+	rtAllCount >= OPT_MAX_HEADERS ifTrue: [
+		runtime requestFlush.
+		^self bgDiscard].
+	self bgReset.
+	rtBgEmit := true.
+	o := self optimize: m lower: h.
+	rtBgEmit := false.
+	o isNull
+		ifTrue: [self bgNoteDiscard]
+		ifFalse: [
+			rtStatBgInstalled := rtStatBgInstalled + 1.
+			rtBgTestOutcome := 3]
+!
+bgShutdown
+	<function>
+	rtBgStarted ifFalse: [^self].
+	self bgQuiesce.
+	host jitWorkerLock.
+	rtBgStop := true.
+	host jitWorkerWake.
+	host jitWorkerUnlock.
+	host jitWorkerJoin.
+	rtBgStarted := false
+!
+bgTest: cmd method: m
+	"Test-only targeted gate. Inspecting state never starts a worker."
+	<function>
+	| h |
+	(libc getenv: 'SAMALTAK_OPT_BG_TEST') isNull ifTrue: [^-3].
+	cmd = 4 ifTrue: [
+		h := self optOf: (runtime lookup: m).
+		^(h isNull ifTrue: [0] ifFalse: [1])].
+	(runtime mode ~= runtime optMode or: [(runtime flag: runtime bgFlag) not]) ifTrue: [^-2].
+	cmd = 0 ifTrue: [
+		self bgQuiesce.
+		rtBgTestKey := self failedKey: m start: 0 osr: 0.
+		rtBgTestOutcome := 0.
+		^0].
+	(rtBgTried and: [rtBgStarted not]) ifTrue: [^-1].
+	rtBgOwned ifFalse: [^rtBgTestOutcome].
+	(self failedKey: m start: 0 osr: 0) = rtBgKey ifFalse: [^-3].
+	cmd = 1 ifTrue: [^1].
+	cmd = 5 ifTrue: [rtBgTestHold := false. ^1].
+	self bgWait.
+	cmd = 2 ifTrue: [^2].
+	self bgComplete.
+	^rtBgTestOutcome
+! !

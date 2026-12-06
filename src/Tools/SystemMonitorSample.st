@@ -1,5 +1,5 @@
 Object subclass: #SystemMonitorSample
-	instanceVariableNames: 'time interval oldUsed oldBudget edenSize edenFill allocated scavenges scavengeMicros fullGCs fullGCMicros cpu idle unaccounted'
+	instanceVariableNames: 'time interval oldUsed oldBudget edenSize edenFill allocated scavenges scavengeMicros fullGCs fullGCMicros cpu cpuCount idle unaccounted'
 	classVariableNames: ''
 	package: 'Tools'!
 
@@ -45,7 +45,15 @@ fullGCMicros
 !
 cpu
 	"Process, µs pairs, flat."
+	cpu isNil ifTrue: [^#()].
+	(cpuCount isNil or: [cpuCount = cpu size]) ifTrue: [^cpu].
+	^cpu copyFrom: 1 to: cpuCount
+!
+cpuBuffer
 	^cpu
+!
+cpuCount
+	^cpuCount ifNil: [cpu isNil ifTrue: [0] ifFalse: [cpu size]]
 !
 idle
 	^idle
@@ -66,12 +74,16 @@ gcMicros
 	^scavengeMicros + fullGCMicros
 !
 timeFor: aProcess
-	1 to: cpu size by: 2 do: [:i | (cpu at: i) == aProcess ifTrue: [^cpu at: i + 1]].
+	| n |
+	n := self cpuCount.
+	1 to: n by: 2 do: [:i | (cpu at: i) == aProcess ifTrue: [^cpu at: i + 1]].
 	^0
 !
 processesDo: aBlock
 	"aBlock value: aProcess value: µs, for each Process that ran."
-	1 to: cpu size by: 2 do: [:i | aBlock value: (cpu at: i) value: (cpu at: i + 1)]
+	| n |
+	n := self cpuCount.
+	1 to: n by: 2 do: [:i | aBlock value: (cpu at: i) value: (cpu at: i + 1)]
 !
 busy
 	"The µs the VM ran Smalltalk (not idle)."
@@ -102,6 +114,25 @@ setAllocated: bytes scavenges: n micros: us fullGCs: m micros: fullUs
 !
 setCpu: pairs idle: idleMicros unaccounted: rest
 	cpu := pairs.
+	cpuCount := pairs size.
+	idle := idleMicros.
+	unaccounted := rest
+!
+setCpuFrom: pairsBuffer count: pairCount idle: idleMicros unaccounted: rest
+	| oldCount |
+	oldCount := cpuCount ifNil: [cpu isNil ifTrue: [0] ifFalse: [cpu size]].
+	pairCount = 0
+		ifTrue: [
+			cpu isNil ifFalse: [
+				1 to: oldCount do: [:i | cpu at: i put: nil]].
+			cpuCount := 0]
+		ifFalse: [
+			(cpu isNil or: [cpu size < pairCount]) ifTrue: [
+				cpu := Array new: (pairCount max: 8).
+				oldCount := 0].
+			1 to: pairCount do: [:i | cpu at: i put: (pairsBuffer at: i)].
+			pairCount + 1 to: oldCount do: [:i | cpu at: i put: nil].
+			cpuCount := pairCount].
 	idle := idleMicros.
 	unaccounted := rest
 ! !

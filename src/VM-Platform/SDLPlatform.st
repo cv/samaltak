@@ -1,5 +1,5 @@
 PlatformInterface subclass: #SDLPlatform
-	instanceVariableNames: 'common events windows gpu files sockets ptys tls vsync sdl posixIO posixThreads initDone wakeEvent inWait wPipe wMu wCv wState wFds wNfds wStarted wStop ownedFFI pagedOutput posixProcesses quitSignal quitSender sdlTerm sdlInt'
+	instanceVariableNames: 'common events windows gpu files sockets ptys tls vsync host sdl posixIO posixThreads initDone wakeEvent inWait wPipe wMu wCv wState wFds wNfds wStarted wStop ownedFFI pagedOutput posixProcesses quitSignal quitSender sdlTerm sdlInt'
 	classVariableNames: 'POLL_FDS'
 	package: 'VM-Platform'!
 
@@ -10,7 +10,7 @@ While Smalltalk runs, platform_interface_poll pumps SDL at most once per ms, pol
 !SDLPlatform class methodsFor: 'declaring'!
 declarations
 	^#((common PlatformCommon) (events PlatformEvents) (windows PlatformWindows) (gpu PlatformGPU) (files PlatformFiles)
-		(sockets PlatformSockets) (ptys PlatformPtys) (tls PlatformTLS) (vsync PlatformVsync) (sdl SDL) (posixIO PosixIO) (posixThreads PosixThreads)
+		(sockets PlatformSockets) (ptys PlatformPtys) (tls PlatformTLS) (vsync PlatformVsync) (host PlatformHost) (sdl SDL) (posixIO PosixIO) (posixThreads PosixThreads)
 		(initDone bool) (wakeEvent atomic_int) (inWait atomic_bool) (wPipe 'int32_t[2]' #(-1 -1))
 		(wMu 'pthread_mutex_t[1]') (wCv 'pthread_cond_t[1]') (wState int32_t) (wFds 'struct pollfd[POLL_FDS]') (wNfds int32_t)
 		(wStarted bool) (wStop atomic_bool) (ownedFFI FFIPrimitives) (pagedOutput PlatformPagedOutput)
@@ -62,7 +62,7 @@ wait: timeoutUs
 			watching := socks and: [self watcherStart].
 			"The watcher wakes SDL with an event pushed from its thread; should that wakeup be lost (a VM on the recording clock, which nothing else wakes, was seen asleep with connections waiting), the sockets are looked at within a second anyway."
 			(watching and: [ms < 0 or: [ms > 1000]]) ifTrue: [ms := 1000].
-			ms ~= 0 ifTrue: [sdl waitEvent: self null timeout: ms].
+			ms ~= 0 ifTrue: [host waitEvents: ms].
 			watching ifTrue: [self watcherStop].
 			events pump]
 		ifFalse: [
@@ -75,6 +75,12 @@ wait: timeoutUs
 	self drainPipe.
 	socks ifTrue: [sockets poll: 0].
 	events signalReady
+!
+run: entry
+	<export>
+	<var: #entry type: 'void (*)(void)'>
+	initDone ifFalse: [^entry call].
+	host run: entry
 !
 shutdown
 	<export>

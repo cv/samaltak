@@ -280,6 +280,8 @@ allMarks
 	^(first to: n - 1) asArray collect: [:k | marks at: k \\ marks size + 1]
 !
 marksFrom: startMicros to: stopMicros
+	(marks isNil or: [markCount = 0]) ifTrue: [^#()].
+	(marks at: (markCount - 1) \\ marks size + 1) time < startMicros ifTrue: [^#()].
 	^(self allMarks select: [:m | m time between: startMicros and: stopMicros]) asArray
 !
 frameCount

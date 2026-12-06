@@ -1,5 +1,5 @@
 SystemMonitorChart subclass: #SystemMonitorCPUChart
-	instanceVariableNames: ''
+	instanceVariableNames: 'sharesBuffer'
 	classVariableNames: ''
 	package: 'Tools'!
 
@@ -14,21 +14,46 @@ rescale: always
 paintKey
 	^self data named copy
 !
-paintColumn: x index: k from: t0 to: t1
-	| named shares other weight h y row shades s0 |
+paintKeyMatches: cachedKey
+	| named |
+	cachedKey isNil ifTrue: [^false].
 	named := self data named.
-	shares := Array new: named size withAll: 0.
+	cachedKey size = named size ifFalse: [^false].
+	1 to: named size do: [:i | (cachedKey at: i) == (named at: i) ifFalse: [^false]].
+	^true
+!
+paintColumn: x index: k from: t0 to: t1
+	| data serial idx s o named shares other weight h y row shades s0 |
+	data := self data.
+	named := data named.
+	(sharesBuffer isNil or: [sharesBuffer size ~= named size])
+		ifTrue: [sharesBuffer := Array new: named size withAll: 0]
+		ifFalse: [1 to: sharesBuffer size do: [:i | sharesBuffer at: i put: 0]].
+	shares := sharesBuffer.
 	other := 0.
 	weight := 0.
-	self data from: t0 to: t1 do: [:s :o | | f |
-		f := o asFloat / (s interval max: 1).
-		weight := weight + o.
-		s processesDo: [:p :us | | slot |
-			slot := named indexOf: p.
-			slot > 0
-				ifTrue: [shares at: slot put: (shares at: slot) + (us * f)]
-				ifFalse: [other := other + (us * f)]].
-		other := other + (s unaccounted * f)].
+	serial := data serial.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial and: [(s := data sampleAt: idx) start < t1]] whileTrue: [
+		o := (s time min: t1) - (s start max: t0).
+		o > 0 ifTrue: [
+			| f cpu cpuCount ci |
+			f := o asFloat / (s interval max: 1).
+			weight := weight + o.
+			cpu := s cpuBuffer.
+			cpuCount := s cpuCount.
+			ci := 1.
+			[ci <= cpuCount] whileTrue: [ | p us slot |
+				p := cpu at: ci.
+				us := cpu at: ci + 1.
+				slot := 0.
+				1 to: named size do: [:ni | (named at: ni) == p ifTrue: [slot := ni]].
+				slot > 0
+					ifTrue: [shares at: slot put: (shares at: slot) + (us * f)]
+					ifFalse: [other := other + (us * f)].
+				ci := ci + 2].
+			other := other + (s unaccounted * f)].
+		idx := idx + 1].
 	h := form height.
 	weight = 0 ifTrue: [self paintIdle: x to: h index: k. ^tops at: x + 1 put: nil].
 	shades := colors at: #shades.
@@ -48,12 +73,16 @@ paintColumn: x index: k from: t0 to: t1
 !
 paintIdle: x to: r1 index: k
 	"Halftone: a 1-point dot in every 2-point cell, rows 0 .. r1 of column x."
-	| s0 dot |
+	| s0 dot r step |
 	self paintBackground: x to: r1 index: k.
 	s0 := scale rounded max: 1.
 	k \\ (2 * s0) < s0 ifFalse: [^self].
 	dot := colors at: #idle.
-	0 to: r1 - 1 by: 2 * s0 do: [:r | self fill: x from: r to: (r + s0 min: r1) pixel: dot]
+	step := 2 * s0.
+	r := 0.
+	[r < r1] whileTrue: [
+		self fill: x from: r to: (r + s0 min: r1) pixel: dot.
+		r := r + step]
 !
 colors
 	| d |

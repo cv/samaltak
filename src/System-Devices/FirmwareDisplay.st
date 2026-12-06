@@ -101,6 +101,20 @@ window: window width: w height: h
 	self check: window.
 	^false
 !
+window: window background: rgb
+	"The screen always shows a frame."
+	self check: window.
+	^false
+!
+window: window minimumWidth: w height: h
+	"The screen keeps its size."
+	self check: window.
+	^false
+!
+window: window presentingWidth: w height: h
+	"The screen keeps its size."
+	self check: window
+!
 window: window x: x y: y
 	"The screen stays where it is."
 	self check: window.
@@ -110,6 +124,19 @@ window: window fillRects: anArray
 	"Nothing is drawn beside the screen."
 	self check: window.
 	^false
+!
+systemTheme
+	"No system shows an appearance."
+	^0
+!
+cornerRadiusOf: window
+	"The screen is square."
+	self check: window.
+	^0
+!
+desktopArea
+	"No bars dock on the screen."
+	^nil
 !
 window: window icon: aByteArray width: w
 	"The screen has no icon."

@@ -34,6 +34,11 @@ quitStatus: code
 	"At quit, before shutdown: the status the VM exits with when the image quits with code."
 	self subclassResponsibility
 !
+run: entry
+	"Call entry (the interpreter); a platform may call it on a stack of its own."
+	<var: #entry type: 'void (*)(void)'>
+	self subclassResponsibility
+!
 ffiTarget: id
 	"An approved fixed-ABI downcall target in this platform profile, or zero."
 	<var: #id type: 'int32_t'>
@@ -75,6 +80,11 @@ quitStatus: code
 	<var: #code type: 'int'>
 	<returns: 'int'>
 	^code
+!
+run: entry
+	<export>
+	<var: #entry type: 'void (*)(void)'>
+	entry call
 !
 ffiTarget: id
 	<export>

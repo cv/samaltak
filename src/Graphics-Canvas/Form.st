@@ -1,5 +1,5 @@
 Object subclass: #Form
-	instanceVariableNames: 'width height bits version texture uploadedVersion uploadedGeneration'
+	instanceVariableNames: 'width height bits version texture uploadedVersion uploadedGeneration dirty stripBytes'
 	classVariableNames: ''
 	package: 'Graphics-Canvas'!
 
@@ -10,7 +10,8 @@ setWidth: w height: h bits: aBitmap
 	width := w.
 	height := h.
 	bits := aBitmap.
-	version := 0
+	version := 0.
+	dirty := #all
 ! !
 
 !Form methodsFor: 'accessing'!
@@ -31,6 +32,32 @@ version
 !
 changed
 	"Note that bits were modified directly."
+	dirty := #all.
+	version := version + 1
+!
+changedColumnsFrom: firstColumn to: lastColumn
+	"Note that only the 0-based columns firstColumn..lastColumn (wrapping modulo width when firstColumn > lastColumn) changed in bits."
+	| x0 x1 old a0 a1 lenA lenB off span |
+	(width <= 0 or: [height <= 0 or: [width > 65535]]) ifTrue: [^self changed].
+	x0 := firstColumn \\ width.
+	x1 := lastColumn \\ width.
+	old := dirty.
+	old == #all ifFalse: [
+		dirty := old isNil
+			ifTrue: [(x0 bitShift: 16) + x1]
+			ifFalse: [
+				a0 := old bitShift: -16.
+				a1 := old bitAnd: 16rFFFF.
+				lenA := (a1 - a0) \\ width + 1.
+				lenB := (x1 - x0) \\ width + 1.
+				off := (x0 - a0) \\ width.
+				off <= lenA
+					ifTrue: [
+						span := lenA max: off + lenB.
+						span < width
+							ifTrue: [(a0 bitShift: 16) + ((a0 + span - 1) \\ width)]
+							ifFalse: [#all]]
+					ifFalse: [#all]]].
 	version := version + 1
 !
 contentVersion
@@ -45,6 +72,7 @@ pixelValueAt: aPoint
 !
 pixelValueAt: aPoint put: anInteger
 	bits at: aPoint y * width + aPoint x + 1 put: anInteger.
+	dirty := #all.
 	version := version + 1.
 	^anInteger
 !
@@ -60,6 +88,7 @@ fill: aColor
 	| v |
 	v := aColor premultipliedRGBA8.
 	1 to: bits size do: [:i | bits at: i put: v].
+	dirty := #all.
 	version := version + 1
 !
 colorFromPixelValue: v
@@ -92,17 +121,77 @@ asByteArray
 
 !Form methodsFor: 'rendering'!
 textureOn: aDevice
-	"Answer my GPU texture, uploading my bits if they changed."
-	| generation |
+	"Answer my GPU texture, uploading my bits (or only the dirty columns) if they changed."
+	| generation v d |
 	(texture isNil or: [texture device ~~ aDevice]) ifTrue: [
 		texture := aDevice textureWidth: width height: height format: #rgba8 usage: #(#sampler).
 		uploadedGeneration := nil].
 	generation := texture generation.
-	(uploadedGeneration = generation and: [uploadedVersion = version]) ifFalse: [
-		texture upload: bits.
-		uploadedGeneration := generation.
-		uploadedVersion := version].
+	v := version.
+	d := dirty.
+	dirty := nil.
+	(uploadedGeneration = generation and: [uploadedVersion = v and: [d isNil]]) ifTrue: [^texture].
+	(uploadedGeneration = generation and: [d notNil and: [d ~~ #all]])
+		ifTrue: [
+			uploadedGeneration := nil.
+			self uploadDirtyColumns: d to: texture.
+			uploadedGeneration := generation]
+		ifFalse: [
+			self uploadAllTo: texture.
+			uploadedGeneration := generation].
+	uploadedVersion := v.
 	^texture
+!
+uploadAllTo: aTexture
+	| rowBytes bandRows bandBytes y rows |
+	(width <= 0 or: [height <= 0]) ifTrue: [^self].
+	rowBytes := width * 4.
+	rowBytes * height <= 262144 ifTrue: [^aTexture upload: bits].
+	bandRows := (262144 // rowBytes) max: 1.
+	bandBytes := ByteArray new: (bandRows min: height) * rowBytes.
+	y := 0.
+	[y < height] whileTrue: [
+		rows := (height - y) min: bandRows.
+		self copyRowsFrom: y count: rows into: bandBytes.
+		aTexture upload: bandBytes x: 0 y: y width: width height: rows bytesPerRow: rowBytes.
+		y := y + rows]
+!
+copyRowsFrom: startRow count: rowCount into: aByteArray
+	| src dst n |
+	src := startRow * width + 1.
+	n := rowCount * width.
+	dst := 1.
+	0 to: n - 1 do: [:i |
+		aByteArray uint32At: dst put: (bits at: src + i).
+		dst := dst + 4]
+!
+uploadDirtyColumns: encoded to: aTexture
+	| x0 x1 |
+	x0 := encoded bitShift: -16.
+	x1 := encoded bitAnd: 16rFFFF.
+	x0 <= x1
+		ifTrue: [self uploadColumnsFrom: x0 to: x1 to: aTexture]
+		ifFalse: [
+			self uploadColumnsFrom: x0 to: width - 1 to: aTexture.
+			self uploadColumnsFrom: 0 to: x1 to: aTexture]
+!
+uploadColumnsFrom: x0 to: x1 to: aTexture
+	| x chunk w needed dst rowStart |
+	x := x0.
+	w := width.
+	[x <= x1] whileTrue: [
+		chunk := (x1 - x + 1) min: 32.
+		needed := chunk * height * 4.
+		(stripBytes isNil or: [stripBytes size < needed]) ifTrue: [
+			stripBytes := ByteArray new: (needed max: height * 16)].
+		dst := 1.
+		0 to: height - 1 do: [:y |
+			rowStart := y * w + x + 1.
+			0 to: chunk - 1 do: [:dx |
+				stripBytes uint32At: dst put: (bits at: rowStart + dx).
+				dst := dst + 4]].
+		aTexture upload: stripBytes x: x y: 0 width: chunk height: height bytesPerRow: chunk * 4.
+		x := x + chunk]
 !
 isLinearFiltered
 	^true

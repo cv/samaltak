@@ -25,6 +25,9 @@ setTexture: aTextureSource scissor: anArrayOrNil first: firstVertex count: verte
 texture: aTextureSource
 	texture := aTextureSource
 !
+scissor: anArrayOrNil
+	scissor := anArrayOrNil
+!
 count: anInteger
 	count := anInteger
 ! !

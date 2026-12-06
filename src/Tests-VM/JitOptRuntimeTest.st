@@ -10,7 +10,7 @@ mode
 	^'opt'
 !
 setUp
-	"compiled on the VM's thread: these tests look at the code right after the tier-up that makes it (the background tests turn bg on)"
+	"compiled on the VM's thread: these tests look at the code right after the tier-up that makes it (tests/vm/jit_worker_test.sh tests the optimizer worker)"
 	saved := Smalltalk vm jitParameters: {self mode. 'eager,-bg'. 0. 5}
 !
 tearDown
@@ -23,133 +23,12 @@ disassemblyNotes
 	^#('interrupt check' 'guard: a SmallInteger' 'frame pc and sp' 'entry: x19')
 !
 stressed
-	"--jit-flags deopt: optimized code deoptimizes every so often anyway."
-	^((Smalltalk vm jitParameters at: 2) substrings: ',') includes: 'deopt'
+	"--jit-flags deopt: optimized code deoptimizes every so often anyway; under SAMALTAK_FORWARD_STRESS forwarders fail its guards."
+	^(((Smalltalk vm jitParameters at: 2) substrings: ',') includes: 'deopt') or: [(Smalltalk vm getenv: 'SAMALTAK_FORWARD_STRESS') notNil]
 ! !
 
-!JitOptRuntimeTest methodsFor: 'background compilation'!
-background
-	"Background compilation on (docs/jit.md, Background compilation); answer whether a helper thread does it (none on UEFI or on one CPU: then the VM's thread compiles, and these tests check only results)."
-	Smalltalk vm jitParameters: #(nil 'bg' nil nil).
-	^(Smalltalk vm jitParameters at: 7) >= 0
-!
-waitForBackground
-	"Until the helper is done with its job, if it has one (at most two seconds)."
-	| t |
-	t := Time millisecondClockValue.
-	[(Smalltalk vm jitParameters at: 7) = 1 and: [Time millisecondClockValue - t < 2000]] whileTrue: [(Delay forMilliseconds: 1) wait]
-!
-defineBackgroundSum
-	"bgSum: is big enough (its IR) for the helper to compile it, not the VM's thread at once"
-	self define: 'bgPlus: x ^x + 3'.
-	self define: (String new: 2000 streamContents: [:s |
-		s nextPutAll: 'bgSum: n | s | s := 0. 1 to: n do: [:i | '.
-		0 to: 59 do: [:j | s nextPutAll: 's := s + (self bgPlus: i + '; print: j; nextPutAll: '). '].
-		s nextPutAll: ']. ^s'])
-!
-backgroundSum: c
-	"What bgSum: 100 answers while bgPlus: adds c."
-	^(1 to: 100) inject: 0 into: [:a :i | (0 to: 59) inject: a into: [:b :j | b + i + j + c]]
-!
-heldJob: aBlock
-	"Run aBlock while finished background jobs are held (not installed), after a tier-up has given the helper a job and it finished it."
-	| o |
-	o := JitRuntimeTestSubject new.
-	Smalltalk vm jitParameters: #(nil nil nil nil true).
-	[self assert: (o bgSum: 100) equals: (self backgroundSum: 3).
-	 self waitForBackground.
-	 self assert: (Smalltalk vm jitParameters at: 7) equals: 2.
-	 aBlock value] ensure: [Smalltalk vm jitParameters: #(nil nil nil nil false)]
 ! !
 
-!JitOptRuntimeTest methodsFor: 'tests: background compilation'!
-testBackgroundCompilationInstallsCode
-	"The helper cleans up and allocates the IR of a unit a tier-up built; a later tier-up generates and installs its code."
-	| o before n |
-	self background ifFalse: [^self].
-	self defineBackgroundSum.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	n := 0.
-	[n < 500 and: [(self statistics - before) optMethodsCompiled = 0 or: [(self statistics - before) optBackgroundJobs = 0]]] whileTrue: [
-		self assert: (o bgSum: 100) equals: (self backgroundSum: 3).
-		self waitForBackground.
-		n := n + 1].
-	self assert: (self statistics - before) optBackgroundJobs > 0.
-	self assert: (self statistics - before) optMethodsCompiled > 0.
-	self assert: (o bgSum: 100) equals: (self backgroundSum: 3)
-!
-testBackgroundJobDroppedWhenAMethodChanges
-	"A method changes while a background job waits to be installed (it may have inlined it): the job is dropped, and the code compiled later runs the new method."
-	| o before |
-	self background ifFalse: [^self].
-	self defineBackgroundSum.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	self heldJob: [self define: 'bgPlus: x ^x + 4'].
-	self assert: (o bgSum: 100) equals: (self backgroundSum: 4).
-	self assert: (self statistics - before) optBackgroundDiscarded > 0.
-	10 timesRepeat: [
-		self assert: (o bgSum: 100) equals: (self backgroundSum: 4).
-		self waitForBackground]
-!
-testBackgroundJobDroppedByAFullGC
-	"A full GC may move what a waiting job names: the job is dropped (its unit is compiled on the VM's thread at its next tier-up)."
-	| o before |
-	self background ifFalse: [^self].
-	self defineBackgroundSum.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	self heldJob: [Smalltalk vm garbageCollect].
-	self assert: (o bgSum: 100) equals: (self backgroundSum: 3).
-	self assert: (self statistics - before) optBackgroundDiscarded > 0.
-	10 timesRepeat: [
-		self assert: (o bgSum: 100) equals: (self backgroundSum: 3).
-		self waitForBackground]
-!
-testBackgroundJobDroppedByAFlush
-	"Changing the JIT's flags flushes the code cache: a waiting job (its lower-tier code gone) is dropped."
-	| o before |
-	self background ifFalse: [^self].
-	self defineBackgroundSum.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	self heldJob: [Smalltalk vm jitParameters: #(nil 'bg' nil nil)].
-	self assert: (o bgSum: 100) equals: (self backgroundSum: 3).
-	self assert: (self statistics - before) optBackgroundDiscarded > 0
-!
-testBackgroundDeoptimization
-	"Code compiled in the background speculates as any other: a Float deoptimizes it, and the code compiled again (in the background) takes Floats too."
-	| o before n |
-	self background ifFalse: [^self].
-	self define: 'twice: x ^x + x'.
-	self define: 'sumTwice: n | s | s := 0. 1 to: n do: [:i | s := s + (self twice: i)]. ^s'.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	n := 0.
-	[n < 500 and: [(self statistics - before) optMethodsCompiled < 2]] whileTrue: [
-		self assert: (o sumTwice: 100) equals: 10100.
-		self waitForBackground.
-		n := n + 1].
-	50 timesRepeat: [
-		self assert: (o twice: 1.5) equals: 3.0.
-		self assert: (o twice: 1/2) equals: 1.
-		self assert: (o sumTwice: 100) equals: 10100.
-		self waitForBackground].
-	self assert: (self statistics - before) optDeoptimizations + (self statistics - before) optMethodsCompiled > 0
-!
-testBackgroundLoopUnit
-	"A long loop's unit is compiled in the background while the loop goes on in baseline code; a later backward jump enters it (on-stack replacement). On a loaded machine the helper thread may not finish before the loop does: then a backward jump of the loop run again enters it."
-	| o before n |
-	self background ifFalse: [^self].
-	self define: 'bgLoop: n | s | s := 0. 1 to: n do: [:i | s := s + (i \\ 7)]. ^s'.
-	o := JitRuntimeTestSubject new.
-	before := self statistics.
-	n := 0.
-	[self assert: (o bgLoop: 7000000) equals: 21000000.
-	 n := n + 1.
-	 (self statistics - before) optOsrEntries = 0 and: [n < 20]] whileTrue: [self waitForBackground].
-	self assert: (self statistics - before) optOsrEntries > 0 description: ['no on-stack replacement in ', n printString, ' loops; background jobs: ', (self statistics - before) optBackgroundJobs printString]
 ! !
 
 !JitOptRuntimeTest methodsFor: 'tests'!
@@ -161,17 +40,22 @@ testParameters
 	self assert: Smalltalk vm jitMode equals: self mode asSymbol
 !
 testDeoptimizationOfASpeculation
-	"SmallInteger arithmetic speculated from feedback: a Float deoptimizes to the send, the next compilation takes Floats too."
-	| o before |
-	self define: 'twice: x ^x + x'.
-	self define: 'sumTwice: n | s | s := 0. 1 to: n do: [:i | s := s + (self twice: i)]. ^s'.
-	o := JitRuntimeTestSubject new.
-	self assert: (o sumTwice: 1000) equals: 1001000.
-	before := self statistics.
-	self assert: (o twice: 1.5) equals: 3.0.
-	self assert: (o twice: 1/2) equals: 1.
-	self assert: (o sumTwice: 1000) equals: 1001000.
-	self assert: (self statistics - before) optDeoptimizations + (self statistics - before) optMethodsCompiled > 0
+	"A Float fails the speculated SmallInteger guard. A background job can delay even synchronous tier-ups."
+	| o before answer bg |
+	bg := Smalltalk vm jitFlags includes: 'bg'.
+	bg ifTrue: [Smalltalk vm jitParameters: #(nil '-bg' nil nil)].
+	[self define: 'twice: x ^x + x'.
+	 o := JitRuntimeTestSubject new.
+	 o twice: 21.
+	 o twice: 21.
+	 self assert: (o twice: 21) equals: 42.
+	 before := self statistics optDeoptimizations.
+	 answer := o twice: 1.5.
+	 self assert: self statistics optDeoptimizations > before description: 'Float did not deoptimize twice:'.
+	 self assert: answer equals: 3.0.
+	 self assert: (o twice: 1/2) equals: 1.
+	 self assert: (o twice: 21) equals: 42]
+		ensure: [bg ifTrue: [Smalltalk vm jitParameters: #(nil 'bg' nil nil)]]
 !
 testActivationsFindOptimizedCodeThroughAnEntryOfBaselineCode
 	"An interpreted send whose cache entry was filled when plusOne: had baseline code only: its activations run the optimized code the method gets meanwhile (JitRuntime>>best:). The Float failing a SmallInteger guard in it shows that they do."
@@ -1747,7 +1631,7 @@ testDivisionByAConstantIsInTheCode
 	self deny: (listing includesSubstring: (self isX64 ifTrue: ['idiv'] ifFalse: ['sdiv']))
 !
 testFlooredDivisionByAPowerOfTwo
-	"x // 2^k and x \\ 2^k of a SmallInteger are a shift and a mask of the tagged value: what a divisor that is no constant gives, for both signs and at the ends of the range. The runs and the listing at the timing priority, as in testDivisionByAConstantIsInTheCode."
+	"x // 2^k and x \\ 2^k are a shift and a mask of a tagged SmallInteger. Compare with variable divisors for both signs and the ends of the range. Inspect the listing before baseline code can pick up shared Float feedback."
 	| o check active priority listing |
 	Smalltalk vm jitParameters: #(nil '-eager' nil nil).
 	self define: 'halves: x ^{x // 2. x \\ 2. x // 16. x \\ 16. x // 1024. x \\ 1024}'.
@@ -1756,14 +1640,15 @@ testFlooredDivisionByAPowerOfTwo
 	check := [:x | | r |
 		r := o halves: x.
 		1 to: 3 do: [:i | self assert: (r copyFrom: i * 2 - 1 to: i * 2) equals: (o by: (#(2 16 1024) at: i) of: x)]].
+	listing := self listingOf: #halves:.
+	self assert: (listing includesSubstring: 'floored division by the constant 16').
+	self assert: (listing includesSubstring: 'modulo the constant 1024').
 	active := Processor activeProcess.
 	priority := active priority.
 	active priority: Processor timingPriority.
 	[-3000 to: 3000 do: [:x | check value: x].
-	 {SmallInteger maxVal. SmallInteger maxVal - 1. SmallInteger minVal. SmallInteger minVal + 1} do: [:x | check value: x].
-	 listing := self listingOf: #halves:] ensure: [active priority: priority].
-	self assert: (listing includesSubstring: 'floored division by the constant 16').
-	self assert: (listing includesSubstring: 'modulo the constant 1024')
+	 {SmallInteger maxVal. SmallInteger maxVal - 1. SmallInteger minVal. SmallInteger minVal + 1} do: [:x | check value: x]]
+		ensure: [active priority: priority]
 !
 testShiftRightByAConstant
 	"x bitShift: -k of a SmallInteger is one shift of the tagged value: what a count that is no constant gives, for both signs and at the ends of the range (counts beyond 61 baseline code sends, and so does optimized code). The runs and the listing at the timing priority, as in testDivisionByAConstantIsInTheCode."
@@ -1899,17 +1784,21 @@ testCopyOfAStringIsFused
 	self assert: ((self listingOf: #cutB:to:) includesSubstring: 'the last slot zeroed')
 !
 testSpeculatedGlobalClass
-	"A global holding a class is that class in the code, guarded; once the global changed, the push loads it."
-	| o |
-	Smalltalk at: #JitRuntimeTestGlobal put: Array.
-	[self define: 'makeGlobal ^JitRuntimeTestGlobal new: 2'.
-	o := JitRuntimeTestSubject new.
-	3 timesRepeat: [self assert: o makeGlobal class equals: Array].
-	self assert: ((self listingOf: #makeGlobal) includesSubstring: 'the global holds another value').
-	Smalltalk at: #JitRuntimeTestGlobal put: OrderedCollection.
-	3 timesRepeat: [self assert: o makeGlobal class equals: OrderedCollection].
-	self deny: ((self listingOf: #makeGlobal) includesSubstring: 'the global holds another value')]
-		ensure: [Smalltalk removeKey: #JitRuntimeTestGlobal ifAbsent: []]
+	"A global holding a class is guarded until it changes. Tier up synchronously to exercise the guard, not just list it."
+	| o bg |
+	bg := Smalltalk vm jitFlags includes: 'bg'.
+	bg ifTrue: [Smalltalk vm jitParameters: #(nil '-bg' nil nil)].
+	[Smalltalk at: #JitRuntimeTestGlobal put: Array.
+	 self define: 'makeGlobal ^JitRuntimeTestGlobal new: 2'.
+	 o := JitRuntimeTestSubject new.
+	 3 timesRepeat: [self assert: o makeGlobal class equals: Array].
+	 self assert: ((self listingOf: #makeGlobal) includesSubstring: 'the global holds another value').
+	 Smalltalk at: #JitRuntimeTestGlobal put: OrderedCollection.
+	 3 timesRepeat: [self assert: o makeGlobal class equals: OrderedCollection].
+	 self deny: ((self listingOf: #makeGlobal) includesSubstring: 'the global holds another value')]
+		ensure: [
+			Smalltalk removeKey: #JitRuntimeTestGlobal ifAbsent: [].
+			bg ifTrue: [Smalltalk vm jitParameters: #(nil 'bg' nil nil)]]
 !
 testDoublesWhereAGlobalHoldsAnotherClass
 	"Floats live where a speculated global holds another class (the deoptimization) are what they were, in straight code and in a loop."

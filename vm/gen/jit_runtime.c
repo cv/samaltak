@@ -2,9 +2,12 @@
 /* JitRuntime (VM-Jit) */
 #include "samaltak.h"
 
+static int32_t all_header_count;
+static jit_method *all_headers[65536];
 bool bottom_returned;
 static bool cache_opened;
 bool copying;
+bool drop_pending;
 bool flush_pending;
 uint64_t invalidations;
 int64_t jit_cache_mb = 64LL;
@@ -48,6 +51,7 @@ static jit_method *failed_header_for(oop m);
 static jit_method *jit_runtime_finish(oop m, uint64_t start, int32_t md);
 static void flush_code(void);
 static uint64_t interrupt_frame(frame *f, bool at_entry);
+static void kill_methods_using_asset(oop from);
 static bool no_opt_frames(void);
 static void open_perf_map(void);
 static int64_t perf_append(const char *s, int64_t size, char *name, int64_t n);
@@ -132,6 +136,9 @@ void activated(frame *f)
     uint64_t o_2;
     if (flush_pending && no_opt_frames()) {
         flush_code();
+    }
+    if (drop_pending) {
+        return;
     }
     c = f->code;
     h = ({
@@ -241,6 +248,9 @@ uint64_t address_for(frame *f)
     if (h->mode == JIT_OPT) {
         return opt_runtime_resume(f);
     }
+    if (drop_pending) {
+        return 0;
+    }
     m = f->method;
     o = *(uint64_t *)(m + 16 + 24);
     off = map_offset_of(h, f->ip - (uint8_t *)(o + 16));
@@ -248,6 +258,14 @@ uint64_t address_for(frame *f)
         return 0;
     }
     return h->code_start + (uint64_t)off;
+}
+
+/* JitRuntime>>afterBecome */
+void after_become(void)
+{
+    if (((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) && cache_opened) {
+        nil_tests_changed(0);
+    }
 }
 
 /* JitRuntime>>afterGC */
@@ -323,6 +341,9 @@ void jit_runtime_back_jump(frame *f)
     uint64_t o;
     if (flush_pending && no_opt_frames()) {
         flush_code();
+    }
+    if (drop_pending) {
+        return;
     }
     if (f->code == 0) {
         return;
@@ -416,29 +437,6 @@ void jit_runtime_back_jump(frame *f)
 exit_run:;
 }
 
-/* JitRuntime>>backgroundHold: */
-void background_hold(bool a_boolean)
-{
-    rt_bg_hold = a_boolean;
-}
-
-/* JitRuntime>>backgroundState */
-int64_t background_state(void)
-{
-    int64_t r_bg_state;
-    if (!(jit_mode == JIT_OPT)) {
-        return -1;
-    }
-    return ({
-    if (!background()) {
-        r_bg_state = -1;
-        goto exit_bg_state;
-    }
-    r_bg_state = (int64_t)atomic_load_explicit(&rt_bg_state, memory_order_relaxed);
-exit_bg_state:;
-    r_bg_state; });
-}
-
 /* JitRuntime>>baselineStat: */
 uint64_t baseline_stat(int32_t i)
 {
@@ -483,9 +481,22 @@ void become_method(oop from)
     if (h != NULL) {
         jit_runtime_kill(h);
     }
+    kill_methods_using_asset(from);
     if (((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) && cache_opened) {
         unlink_all();
     }
+}
+
+/* JitRuntime>>beforeCollection */
+void before_collection(void)
+{
+    bg_invalidate();
+}
+
+/* JitRuntime>>bgTest:method: */
+int jit_runtime_bg_test(int32_t cmd, oop m)
+{
+    return opt_runtime_bg_test(cmd, m);
 }
 
 /* JitRuntime>>blockCodeFor: */
@@ -538,15 +549,19 @@ void class_changed(void)
 /* JitRuntime>>closure: */
 uint64_t jit_runtime_closure(frame *f)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p_2;
+    uint64_t o;
     uint8_t *p;
     uint8_t na;
     uint8_t nt;
     uint8_t fs;
     int32_t startpc;
     oop bc;
-    uint64_t o_3;
+    uint64_t o_2;
     int64_t isize;
     uint64_t b;
     oop *s;
@@ -555,9 +570,21 @@ uint64_t jit_runtime_closure(frame *f)
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p_2 = l;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     p = f->ip;
     na = p[1];
     nt = p[2];
@@ -565,8 +592,8 @@ uint64_t jit_runtime_closure(frame *f)
     startpc = f->pc + 6;
     marry(f);
     bc = cls_block;
-    o_3 = *(uint64_t *)(bc + 16 + 16);
-    isize = (((int64_t)o_3) >> 1) & CLS_INSTSIZE_MASK;
+    o_2 = *(uint64_t *)(bc + 16 + 16);
+    isize = (((int64_t)o_2) >> 1) & CLS_INSTSIZE_MASK;
     b = alloc_obj(bc, F_FIXED, (uint32_t)(isize < 5 ? 5 : isize));
     s = (oop *)(b + 16);
     s[BC_OUTER] = f->ctx;
@@ -686,6 +713,10 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
     begin_writing();
     begin_at(start, cache_limit);
     record_notes(want_notes);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        heal_cold_method(m);
+    }
+    garbage_collector_note_method_assets(m);
     ok = analyze(m) && ({
     switch (md) {
     case JIT_BASELINE:
@@ -704,6 +735,7 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
         record_notes(false);
         end_writing();
         jit_platform_invalidate((uint8_t *)(void *)start, 0);
+        bg_invalidate();
         flush_pending = true;
         resume_charging();
         return (jit_method *)NULL;
@@ -719,6 +751,7 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
     end_writing();
     jit_platform_invalidate((uint8_t *)(void *)start, size);
     if (h == NULL) {
+        bg_invalidate();
         flush_pending = true;
         resume_charging();
         return (jit_method *)NULL;
@@ -757,6 +790,10 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
     begin_writing();
     begin_at(start, cache_limit);
     record_notes(want_notes);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        heal_cold_method(m);
+    }
+    garbage_collector_note_method_assets(m);
     ok = analyze(m) && ({
     switch (md) {
     case JIT_BASELINE:
@@ -775,6 +812,7 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
         record_notes(false);
         end_writing();
         jit_platform_invalidate((uint8_t *)(void *)start, 0);
+        bg_invalidate();
         flush_pending = true;
         resume_charging();
         return (jit_method *)NULL;
@@ -790,6 +828,7 @@ jit_method *jit_runtime_compile(oop m, int32_t md, bool want_notes)
     end_writing();
     jit_platform_invalidate((uint8_t *)(void *)start, size);
     if (h == NULL) {
+        bg_invalidate();
         flush_pending = true;
         resume_charging();
         return (jit_method *)NULL;
@@ -826,6 +865,7 @@ jit_method *compile_and_install(oop m)
     }
     if (!({
     if (table_count >= 49152) {
+        bg_invalidate();
         flush_pending = true;
         r_insert = false;
         goto exit_insert;
@@ -839,6 +879,8 @@ jit_method *compile_and_install(oop m)
         i = (i + 1) & 65535;
     }
     method_table[i] = h;
+    all_headers[all_header_count] = h;
+    all_header_count = all_header_count + 1;
     table_count = table_count + 1;
     o_2 = h->method;
     if ((uint64_t)(o_2 - young_lo) < young_hi - young_lo) {
@@ -913,17 +955,33 @@ static uint64_t context_entry(bool looping)
 /* JitRuntime>>contextField: */
 uint64_t jit_runtime_context_field(frame *f)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     oop v;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     v = interpreter_context_field((int64_t)f->ip[1], f->fp[-1]);
     if (v == 0) {
         return 1;
@@ -957,6 +1015,12 @@ uint64_t dispatch(cache_entry *e, frame *f, int32_t n)
     uint64_t o_2;
     int64_t r_method_prim;
     uint64_t p;
+    oop m_2;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p_2;
+    uint64_t o_3;
     oop r;
     uint32_t ns;
     bool ok;
@@ -968,22 +1032,22 @@ uint64_t dispatch(cache_entry *e, frame *f, int32_t n)
     uint64_t moved;
     uint64_t inv;
     oop v;
-    oop m_2;
-    uint64_t o_3;
+    oop m_3;
+    uint64_t o_4;
     int64_t pc;
     int32_t n_2;
     uint64_t r_leave_after;
     uint64_t c_2;
-    oop m_3;
-    uint64_t o_4;
+    oop m_4;
+    uint64_t o_5;
     int64_t pc_2;
     int32_t n_3;
     uint64_t r_leave_after_2;
     uint64_t c_3;
     int32_t r_error_code_for_2;
-    uint64_t o_5;
+    uint64_t o_6;
     int64_t r_method_prim_2;
-    uint64_t p_2;
+    uint64_t p_3;
     kind = e->kind;
     base = f->fp + (f->sp - n - 1);
     m = e->method;
@@ -1038,6 +1102,24 @@ exit_error_code_for:;
     r_error_code_for; }), 0);
     }
     if ((kind & K_CONST) != 0) {
+        if ((young_forwarders + old_forwarders != 0) && ({
+    m_2 = e->method;
+    o_3 = ({
+    l = *(uint64_t *)(m_2 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p_2 = l;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    e->lits != (oop *)(o_3 + 16); })) {
+            return activate(m, f, n, -1, 0);
+        }
         if (e->qconst != 0) {
             base[0] = e->qconst;
         }
@@ -1090,9 +1172,9 @@ exit_error_code_for:;
         }
         base[0] = v;
         if (inv != invalidations) {
-            m_2 = f->method;
-            o_3 = *(uint64_t *)(m_2 + 16 + 24);
-            pc = f->ip - (uint8_t *)(o_3 + 16);
+            m_3 = f->method;
+            o_4 = *(uint64_t *)(m_3 + 16 + 24);
+            pc = f->ip - (uint8_t *)(o_4 + 16);
             n_2 = f->sp - n;
             return ({
     c_2 = f->code;
@@ -1114,9 +1196,9 @@ exit_leave_after:;
             return entry_of_top();
         }
         if (inv != invalidations) {
-            m_3 = f->method;
-            o_4 = *(uint64_t *)(m_3 + 16 + 24);
-            pc_2 = f->ip - (uint8_t *)(o_4 + 16);
+            m_4 = f->method;
+            o_5 = *(uint64_t *)(m_4 + 16 + 24);
+            pc_2 = f->ip - (uint8_t *)(o_5 + 16);
             n_3 = f->sp;
             return ({
     c_3 = f->code;
@@ -1142,10 +1224,10 @@ exit_leave_after_2:;
     }
     return activate(m, f, n, ({
     if ((prim_error_code >= 0) && ({
-    o_5 = *(uint64_t *)(m + 16 + 40);
-    ((((int64_t)o_5) >> 1) > 0) && ((({
-    p_2 = *(uint64_t *)(m + 16 + 56);
-    r_method_prim_2 = (p_2 & 1) != 0 ? ((int64_t)p_2) >> 1 : 0;
+    o_6 = *(uint64_t *)(m + 16 + 40);
+    ((((int64_t)o_6) >> 1) > 0) && ((({
+    p_3 = *(uint64_t *)(m + 16 + 56);
+    r_method_prim_2 = (p_3 & 1) != 0 ? ((int64_t)p_3) >> 1 : 0;
     r_method_prim_2; }) & CM_PRIM_ERROR_FLAG) != 0); })) {
         r_error_code_for_2 = prim_error_code;
         goto exit_error_code_for_2;
@@ -1173,6 +1255,12 @@ uint64_t dispatch(cache_entry *e, frame *f, int32_t n)
     uint64_t o_2;
     int64_t r_method_prim;
     uint64_t p;
+    oop m_2;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p_2;
+    uint64_t o_3;
     oop r;
     uint32_t ns;
     bool ok;
@@ -1184,22 +1272,22 @@ uint64_t dispatch(cache_entry *e, frame *f, int32_t n)
     uint64_t moved;
     uint64_t inv;
     oop v;
-    oop m_2;
-    uint64_t o_3;
+    oop m_3;
+    uint64_t o_4;
     int64_t pc;
     int32_t n_2;
     uint64_t r_leave_after;
     uint64_t c_2;
-    oop m_3;
-    uint64_t o_4;
+    oop m_4;
+    uint64_t o_5;
     int64_t pc_2;
     int32_t n_3;
     uint64_t r_leave_after_2;
     uint64_t c_3;
     int32_t r_error_code_for_2;
-    uint64_t o_5;
+    uint64_t o_6;
     int64_t r_method_prim_2;
-    uint64_t p_2;
+    uint64_t p_3;
     kind = e->kind;
     base = f->fp + (f->sp - n - 1);
     m = e->method;
@@ -1254,6 +1342,24 @@ exit_error_code_for:;
     r_error_code_for; }), 0);
     }
     if ((kind & K_CONST) != 0) {
+        if ((young_forwarders + old_forwarders != 0) && ({
+    m_2 = e->method;
+    o_3 = ({
+    l = *(uint64_t *)(m_2 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p_2 = l;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    e->lits != (oop *)(o_3 + 16); })) {
+            return activate(m, f, n, -1, 0);
+        }
         if (e->qconst != 0) {
             base[0] = e->qconst;
         }
@@ -1306,9 +1412,9 @@ exit_error_code_for:;
         }
         base[0] = v;
         if (inv != invalidations) {
-            m_2 = f->method;
-            o_3 = *(uint64_t *)(m_2 + 16 + 24);
-            pc = f->ip - (uint8_t *)(o_3 + 16);
+            m_3 = f->method;
+            o_4 = *(uint64_t *)(m_3 + 16 + 24);
+            pc = f->ip - (uint8_t *)(o_4 + 16);
             n_2 = f->sp - n;
             return ({
     c_2 = f->code;
@@ -1330,9 +1436,9 @@ exit_leave_after:;
             return entry_of_top();
         }
         if (inv != invalidations) {
-            m_3 = f->method;
-            o_4 = *(uint64_t *)(m_3 + 16 + 24);
-            pc_2 = f->ip - (uint8_t *)(o_4 + 16);
+            m_4 = f->method;
+            o_5 = *(uint64_t *)(m_4 + 16 + 24);
+            pc_2 = f->ip - (uint8_t *)(o_5 + 16);
             n_3 = f->sp;
             return ({
     c_3 = f->code;
@@ -1358,10 +1464,10 @@ exit_leave_after_2:;
     }
     return activate(m, f, n, ({
     if ((prim_error_code >= 0) && ({
-    o_5 = *(uint64_t *)(m + 16 + 40);
-    ((((int64_t)o_5) >> 1) > 0) && ((({
-    p_2 = *(uint64_t *)(m + 16 + 56);
-    r_method_prim_2 = (p_2 & 1) != 0 ? ((int64_t)p_2) >> 1 : 0;
+    o_6 = *(uint64_t *)(m + 16 + 40);
+    ((((int64_t)o_6) >> 1) > 0) && ((({
+    p_3 = *(uint64_t *)(m + 16 + 56);
+    r_method_prim_2 = (p_3 & 1) != 0 ? ((int64_t)p_3) >> 1 : 0;
     r_method_prim_2; }) & CM_PRIM_ERROR_FLAG) != 0); })) {
         r_error_code_for_2 = prim_error_code;
         goto exit_error_code_for_2;
@@ -1452,16 +1558,32 @@ uint64_t entry_of_top(void)
 /* JitRuntime>>exitSync: */
 uint64_t exit_sync(frame *f)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     return 0;
 }
 
@@ -1499,6 +1621,10 @@ static jit_method *jit_runtime_finish(oop m, uint64_t start, int32_t md)
     int32_t i_3;
     uint64_t r_write_extra;
     oop m_2;
+    uint64_t r_bytecodes_of;
+    uint64_t b;
+    uint64_t r_follow;
+    uint64_t p_2;
     int64_t r_pool_offset;
     int32_t a_label;
     int32_t i_4;
@@ -1575,7 +1701,19 @@ static jit_method *jit_runtime_finish(oop m, uint64_t start, int32_t md)
     h->slots = (uint32_t)cg_slot_top;
     h->raw_base = (uint32_t)cg_raw_base;
     m_2 = h->method;
-    h->bc_size = (uint32_t)(int32_t)byte_size(*(uint64_t *)(m_2 + 16 + 24));
+    h->bc_size = (uint32_t)(int32_t)byte_size(({
+    b = *(uint64_t *)(m_2 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b = ({
+    p_2 = b;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_bytecodes_of = b;
+    r_bytecodes_of; }));
     h->pool_offset = (uint32_t)({
     if (cg_pool_count == 0) {
         r_pool_offset = 0LL;
@@ -1682,6 +1820,10 @@ static jit_method *jit_runtime_finish(oop m, uint64_t start, int32_t md)
     int32_t i_3;
     uint64_t r_write_extra;
     oop m_2;
+    uint64_t r_bytecodes_of;
+    uint64_t b;
+    uint64_t r_follow;
+    uint64_t p_2;
     int64_t r_pool_offset;
     int32_t a_label;
     int32_t i_4;
@@ -1758,7 +1900,19 @@ static jit_method *jit_runtime_finish(oop m, uint64_t start, int32_t md)
     h->slots = (uint32_t)cg_slot_top;
     h->raw_base = (uint32_t)cg_raw_base;
     m_2 = h->method;
-    h->bc_size = (uint32_t)(int32_t)byte_size(*(uint64_t *)(m_2 + 16 + 24));
+    h->bc_size = (uint32_t)(int32_t)byte_size(({
+    b = *(uint64_t *)(m_2 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b = ({
+    p_2 = b;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_bytecodes_of = b;
+    r_bytecodes_of; }));
     h->pool_offset = (uint32_t)({
     if (cg_pool_count == 0) {
         r_pool_offset = 0LL;
@@ -1915,11 +2069,11 @@ char *flag_name(uint32_t bit)
     if (bit == JIT_FLAG_FFI_SITE) {
         return "ffi-site";
     }
-    if (bit == JIT_FLAG_EAGER) {
-        return "eager";
-    }
     if (bit == JIT_FLAG_BG) {
         return "bg";
+    }
+    if (bit == JIT_FLAG_EAGER) {
+        return "eager";
     }
     if (bit == JIT_FLAG_COLD) {
         return "cold";
@@ -1942,12 +2096,14 @@ static void flush_code(void)
     uint64_t used;
     int32_t i;
     int i_2;
+    bg_quiesce();
     used = cache_opened ? cache_top : 0;
     for (i = 0; i <= nframes - 1; i++) {
         (frames + i)->code = jit_mode == JIT_NONE ? 0 : 1;
     }
     memset(method_table, 0, 524288);
     memset(method_counts, 0, 131072);
+    all_header_count = 0;
     table_count = 0;
     young_count = 0;
     young_overflow = false;
@@ -1961,7 +2117,9 @@ static void flush_code(void)
     opt_runtime_flushed();
     jit_baseline_runtime_flushed();
     flush_method_cache();
+    clear_looked_up_m_ds();
     flush_pending = false;
+    drop_pending = false;
     stat_cache_flushes = stat_cache_flushes + 1;
     if (release_pending) {
         release_pending = false;
@@ -1974,17 +2132,28 @@ static void flush_code(void)
     }
 }
 
+/* JitRuntime>>forwarded: */
+void forwarded(oop o)
+{
+    state_block->forwarders = 1;
+    if (!(jit_mode == JIT_OPT)) {
+        return;
+    }
+    bg_invalidate();
+    invalidate_embedding(o);
+}
+
 /* JitRuntime>>headersValid: */
 bool headers_valid(bool (*valid)(oop))
 {
-    int i;
+    int32_t i;
     jit_method *h;
-    for (i = 0; i <= 65535; i++) {
-        h = method_table[i];
-        if ((h != NULL) && (!valid(h->method))) {
+    for (i = 0; i <= all_header_count - 1; i++) {
+        h = all_headers[i];
+        if (!valid(h->method)) {
             return false;
         }
-        if ((h != NULL) && ((h->opt != 0) && (!header_valid((jit_method *)h->opt, valid)))) {
+        if ((h->opt != 0) && (!header_valid((jit_method *)h->opt, valid))) {
             return false;
         }
     }
@@ -2006,8 +2175,12 @@ uint64_t interrupt_at_entry(frame *f)
 /* JitRuntime>>interruptFrame:atEntry: */
 static uint64_t interrupt_frame(frame *f, bool at_entry)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     uint64_t moved;
     uint64_t inv;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
@@ -2015,9 +2188,21 @@ static uint64_t interrupt_frame(frame *f, bool at_entry)
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     if (state_block->stress <= 0) {
         state_block->stress = 37;
     }
@@ -2044,6 +2229,7 @@ void jit_runtime_kill(jit_method *h)
 {
     int32_t i;
     frame *f;
+    bg_invalidate();
     begin_writing();
     h->method = nil_oop;
     h->flags = h->flags | JM_DEAD;
@@ -2063,6 +2249,23 @@ void jit_runtime_kill(jit_method *h)
     flush_method_cache();
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         unlink_all();
+    }
+}
+
+/* JitRuntime>>killMethodsUsingAsset: */
+static void kill_methods_using_asset(oop from)
+{
+    int32_t i;
+    jit_method *h;
+    oop m;
+    for (i = 0; i <= all_header_count - 1; i++) {
+        h = all_headers[i];
+        if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & JM_DEAD) == 0)) {
+            m = h->method;
+            if (((m & 7) == 0) && ((m != nil_oop) && ((*(uint64_t *)(m + 16 + 16) == from) || (*(uint64_t *)(m + 16 + 24) == from)))) {
+                jit_runtime_kill(h);
+            }
+        }
     }
 }
 
@@ -2103,17 +2306,33 @@ jit_method *jit_runtime_lookup(oop m)
 /* JitRuntime>>makeArray: */
 uint64_t jit_runtime_make_array(frame *f)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     uint8_t n;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     n = f->ip[1];
     f->fp[f->sp - n] = new_array(n, f->fp + f->sp - n);
     return 0;
@@ -2226,6 +2445,28 @@ static bool no_opt_frames(void)
         }
     }
     return true;
+}
+
+/* JitRuntime>>noteMethodAssets */
+void jit_runtime_note_method_assets(void)
+{
+    int32_t i;
+    jit_method *h;
+    if (jit_mode == JIT_NONE) {
+        return;
+    }
+    for (i = 0; i <= all_header_count - 1; i++) {
+        h = all_headers[i];
+        if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && (((h->flags & JM_DEAD) == 0) && (h->method != nil_oop))) {
+            garbage_collector_note_method_assets(h->method);
+        }
+    }
+    if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
+        note_nil_method_assets();
+    }
+    if (jit_mode == JIT_OPT) {
+        opt_runtime_note_method_assets();
+    }
 }
 
 #if defined(__x86_64__)
@@ -2361,6 +2602,25 @@ static void open_perf_map(void)
 }
 
 #endif
+/* JitRuntime>>optFramesHold: */
+bool opt_frames_hold(oop o)
+{
+    int32_t i;
+    frame *f;
+    uint64_t c;
+    if (!(jit_mode == JIT_OPT)) {
+        return false;
+    }
+    for (i = 0; i <= nframes - 1; i++) {
+        f = frames + i;
+        c = f->code;
+        if ((c > JIT_MAX_COUNT) && (((jit_method *)f->code)->mode == JIT_OPT) && interpreter_frame(i, o)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* JitRuntime>>optMethodsChanged: */
 void opt_methods_changed(oop sel)
 {
@@ -2379,20 +2639,16 @@ int64_t opt_stat(int32_t i)
 {
     int64_t r_stat;
     return ({
-    if (i == 12) {
-        r_stat = (int64_t)rt_stat_bg_deferred;
-        goto exit_stat;
-    }
-    if (i == 11) {
-        r_stat = (int64_t)rt_stat_bg_us;
+    if (i == 9) {
+        r_stat = (int64_t)rt_stat_bg_queued;
         goto exit_stat;
     }
     if (i == 10) {
-        r_stat = (int64_t)rt_stat_bg_discarded;
+        r_stat = (int64_t)rt_stat_bg_installed;
         goto exit_stat;
     }
-    if (i == 9) {
-        r_stat = (int64_t)rt_stat_bg_jobs;
+    if (i == 11) {
+        r_stat = (int64_t)rt_stat_bg_discarded;
         goto exit_stat;
     }
     if (i == 8) {
@@ -2753,16 +3009,32 @@ int64_t jit_runtime_profile_acts_of(frame *f, oop *meths, int64_t *pcs, int64_t 
 /* JitRuntime>>pushContext: */
 uint64_t push_context(frame *f)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     marry(f);
     f->fp[f->sp] = f->ctx;
     return 0;
@@ -2798,6 +3070,7 @@ static void refresh_state(void)
     state_block->mega_cache = (uint64_t)mega_table;
     state_block->block_cache = (uint64_t)block_table;
     state_block->cstack_limit = (uint64_t)(cstack + 65534);
+    state_block->forwarders = young_forwarders + old_forwarders != 0 ? 1 : 0;
     if (state_block->stress <= 0) {
         state_block->stress = 37;
     }
@@ -2810,6 +3083,11 @@ void release_memory(void)
         return;
     }
     release_pending = true;
+    bg_invalidate();
+    if (jit_mode == JIT_OPT) {
+        invalidate_all();
+    }
+    drop_pending = true;
     flush_pending = true;
     invalidations = invalidations + 1;
 }
@@ -2817,21 +3095,27 @@ void release_memory(void)
 /* JitRuntime>>resume: */
 void jit_runtime_resume(frame *f)
 {
+    uint64_t c;
     uint64_t a;
     frame *f_2;
     uint64_t a_2;
     uint64_t switches;
-    uint64_t c;
+    uint64_t c_2;
     int64_t r;
     frame *f_3;
-    uint64_t c_2;
+    uint64_t c_3;
     jit_method *h;
     frame *g;
-    uint64_t c_3;
+    uint64_t c_4;
     oop m;
     uint64_t o;
     if (flush_pending && no_opt_frames()) {
         flush_code();
+    }
+    if (drop_pending && ({
+    c = f->code;
+    !((c > JIT_MAX_COUNT) && (((jit_method *)f->code)->mode == JIT_OPT)); })) {
+        return;
     }
     a = address_for(f);
     if (a == 0) {
@@ -2844,8 +3128,8 @@ void jit_runtime_resume(frame *f)
         stat_entries = stat_entries + 1;
         switches = stat_process_switches;
         if (((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) && ({
-    c = f_2->code;
-    !((c > JIT_MAX_COUNT) && (((jit_method *)f_2->code)->mode == JIT_OPT)); })) {
+    c_2 = f_2->code;
+    !((c_2 > JIT_MAX_COUNT) && (((jit_method *)f_2->code)->mode == JIT_OPT)); })) {
             if ((f_2 == frames) && (f_2->ctx == nil_oop)) {
                 marry(f_2);
             }
@@ -2860,8 +3144,8 @@ void jit_runtime_resume(frame *f)
                     goto exit_lower_unentered;
                 }
                 f_3 = frames + (nframes - 1);
-                c_2 = f_3->code;
-                if (!((c_2 > JIT_MAX_COUNT) && (((jit_method *)f_3->code)->mode == JIT_OPT))) {
+                c_3 = f_3->code;
+                if (!((c_3 > JIT_MAX_COUNT) && (((jit_method *)f_3->code)->mode == JIT_OPT))) {
                     goto exit_lower_unentered;
                 }
                 h = (jit_method *)f_3->code;
@@ -2885,8 +3169,8 @@ void jit_runtime_resume(frame *f)
                 goto exit_run;
             }
             g->sp = g->sp + 1;
-            c_3 = g->code;
-            if (!((c_3 > JIT_MAX_COUNT) && (((jit_method *)g->code)->mode == JIT_OPT))) {
+            c_4 = g->code;
+            if (!((c_4 > JIT_MAX_COUNT) && (((jit_method *)g->code)->mode == JIT_OPT))) {
                 m = g->method;
                 o = *(uint64_t *)(m + 16 + 24);
                 g->pc = (int32_t)(g->ip - (uint8_t *)(o + 16));
@@ -2921,6 +3205,9 @@ void resume_context(bool looping)
     uint64_t o;
     if (flush_pending && no_opt_frames()) {
         flush_code();
+    }
+    if (drop_pending) {
+        return;
     }
     a = context_entry(looping);
     if (a == 0) {
@@ -3003,6 +3290,7 @@ void set_flags(uint32_t f)
         materialize_all();
     }
     jit_flags = f;
+    bg_invalidate();
     flush_pending = true;
     invalidations = invalidations + 1;
 }
@@ -3017,10 +3305,17 @@ bool set_mode(int32_t m)
         materialize_all();
     }
     jit_mode = m;
+    bg_invalidate();
     flush_pending = true;
     invalidations = invalidations + 1;
     flush_method_cache();
     return true;
+}
+
+/* JitRuntime>>shutdownWorker */
+void shutdown_worker(void)
+{
+    bg_shutdown();
 }
 
 /* JitRuntime>>slotOf: */
@@ -3048,8 +3343,18 @@ oop special_fast(int32_t k, oop *base)
 {
     oop a;
     oop b;
+    oop r_follow;
+    oop p;
+    oop r_follow_2;
+    oop p_2;
     bool a_boolean;
+    oop r_follow_3;
+    oop p_3;
+    oop r_follow_4;
+    oop p_4;
     bool a_boolean_2;
+    oop r_follow_5;
+    oop p_5;
     int32_t i_2;
     uint32_t v_2;
     int64_t v_3;
@@ -3105,15 +3410,45 @@ oop special_fast(int32_t k, oop *base)
     a = base[0];
     b = base[1];
     if (k == 19) {
-        a_boolean = a == b;
+        a_boolean = (a == b) || ((young_forwarders + old_forwarders != 0) && (({
+    p = a;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; }) == ({
+    p_2 = b;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; })));
         return a_boolean ? true_oop : false_oop;
     }
     if (k == 20) {
-        a_boolean_2 = a != b;
+        a_boolean_2 = !((a == b) || ((young_forwarders + old_forwarders != 0) && (({
+    p_3 = a;
+    while (((p_3 & 7) == 0) && (((*(uint64_t *)(p_3 + 8)) & FWD_TAG) != 0)) {
+        p_3 = (*(uint64_t *)(p_3 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_3;
+    r_follow_3; }) == ({
+    p_4 = b;
+    while (((p_4 & 7) == 0) && (((*(uint64_t *)(p_4 + 8)) & FWD_TAG) != 0)) {
+        p_4 = (*(uint64_t *)(p_4 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_4 = p_4;
+    r_follow_4; }))));
         return a_boolean_2 ? true_oop : false_oop;
     }
     if (k == 29) {
-        return class_of(a);
+        return class_of(young_forwarders + old_forwarders != 0 ? ({
+    p_5 = a;
+    while (((p_5 & 7) == 0) && (((*(uint64_t *)(p_5 + 8)) & FWD_TAG) != 0)) {
+        p_5 = (*(uint64_t *)(p_5 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_5 = p_5;
+    r_follow_5; }) : a);
     }
     if ((k == 27) || (k == 28)) {
         if (((a & 7) == 0) && (*(uint64_t *)(a + 8) == cls_point)) {
@@ -3416,8 +3751,12 @@ void sync_pending_bound_frame(void)
 {
     uint64_t f;
     frame *f_2;
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     f = state_block->pending_bound_frame;
     if (f == 0) {
         return;
@@ -3429,25 +3768,75 @@ void sync_pending_bound_frame(void)
         canonicalize_below(f_2);
     }
     sync_frame(f_2);
-    o = f_2->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f_2->lits = (oop *)(o_2 + 16);
+    m = f_2->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f_2->lits = (oop *)(o + 16);
 }
 
 /* JitRuntime>>tierUp:loop: */
 uint64_t jit_runtime_tier_up(frame *f, int64_t loop)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     return opt_runtime_tier_up(f, loop);
+}
+
+/* JitRuntime>>usesMethodAsset: */
+bool jit_runtime_uses_method_asset(oop o)
+{
+    int32_t i;
+    jit_method *h;
+    if (jit_mode == JIT_NONE) {
+        return false;
+    }
+    for (i = 0; i <= all_header_count - 1; i++) {
+        h = all_headers[i];
+        if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && (((h->flags & JM_DEAD) == 0) && (h->method != nil_oop))) {
+            if (method(h->method, o)) {
+                return true;
+            }
+        }
+    }
+    if (((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) && uses_nil_method_asset(o)) {
+        return true;
+    }
+    return (jit_mode == JIT_OPT) && opt_runtime_uses_method_asset(o);
 }
 
 /* JitRuntime>>widow: */

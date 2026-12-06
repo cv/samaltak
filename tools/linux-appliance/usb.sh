@@ -71,7 +71,7 @@ say "$W/samaltak-linux.efi $(($(wc -c < "$W/samaltak-linux.efi") / 1048576)) MB 
 mkdir -p "$U/data/log"
 (umask 077
  if [ -n "${LINUX_USB_TOKEN_FILE:-}" ]; then tr -d ' \n' < "$LINUX_USB_TOKEN_FILE" > "$U/data/control-token"
- else head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$U/data/control-token"; cp "$U/data/control-token" "$W/usb-control-token"; fi
+ else head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$U/data/control-token"; cp "$U/data/control-token" "$W/usb-control-token"; fi
  if [ -n "${LINUX_USB_VNC_PASSWORD_FILE:-}" ]; then tr -d ' \n' < "$LINUX_USB_VNC_PASSWORD_FILE" > "$U/data/vnc-password"
  else head -c 6 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-8 > "$U/data/vnc-password"; cp "$U/data/vnc-password" "$W/usb-vnc-password"; fi
  if [ -n "${LINUX_USB_ARGS_FILE:-}" ]; then cp "$LINUX_USB_ARGS_FILE" "$U/data/samaltak.args"

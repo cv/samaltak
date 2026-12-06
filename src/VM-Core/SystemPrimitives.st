@@ -80,6 +80,7 @@ primQuit
 	<notTryable>
 	| c status |
 	c := self arg0.
+	jit shutdownWorker.
 	jit printBoundSiteTrace.
 	status := platform quitStatus: ((self isInt: c) ifTrue: [(self intVal: c) asInt32] ifFalse: [0]).
 	libc fflush: libc stdout.
@@ -123,15 +124,16 @@ primReleaseMemory
 primVMStats
 	<vmPrimitive: 164 name: 'vmStats'>
 	| v a |
-	v := self local: 'int64_t[51]'.
+	v := self local: 'int64_t[50]'.
 	scheduler vmStatsInto: v.
-	a := memory allocObj: memory clsArray format: F_VAR slots: 51.
-	0 to: 50 do: [:i | (self slotsOf: a) at: i put: (self intOop: (v at: i))].
+	a := memory allocObj: memory clsArray format: F_VAR slots: 50.
+	0 to: 49 do: [:i | (self slotsOf: a) at: i put: (self intOop: (v at: i))].
 	self answer: a
 !
 primFlushMethodCache
 	<vmPrimitive: 165 name: 'flushMethodCache'>
 	interpreter flushMethodCache.
+	interpreter clearLookedUpMDs.
 	jit methodsChanged.
 	jit optMethodsChanged: memory nilOop.
 	self answer: self receiver

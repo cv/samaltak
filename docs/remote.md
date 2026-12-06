@@ -2,49 +2,38 @@
 
 The control service (`ControlServer`, System-Remote) lets a client evaluate any Smalltalk in the image, which holds the
 agent's API key and a GitHub token in memory (docs/agent.md, docs/github.md). So it runs only requests that carry its
-token: a per-session secret, 128 random bits. `tools/samaltak-ctl` (tools/README.md) is its client; the protocol is JSON
-lines over TCP, every request with `"auth": "<token>"`.
+token: 128 random bits, 32 hexadecimal digits. How it is made, given and checked is upstream's control authentication,
+[docs/remote-auth.md](remote-auth.md) (`ControlToken`: the server keeps only the token's SHA-256 verifier).
+`tools/samaltak-ctl` (tools/README.md) is its client; the protocol is JSON lines over TCP, every request with
+`"auth": "<token>"`.
 
 ## The service
 
 - **Who may connect.** `--control-host` names the address it listens on, `127.0.0.1` by default; `0.0.0.0` (every
   address) is for a VM with no loopback reached through a forwarded port (UEFI in QEMU: `make uefi-control`) and for a
-  bare-metal machine. Every address still needs the token.
-- **The check.** A request without `auth`, or with another token, is answered
-  `{"id": …, "ok": false, "code": 4, "error": "unauthorized: …"}` and runs nothing; the connection stays open.
-  `ControlServer>>authorizes:` compares in constant time (the same work whatever was sent, so the timing tells nothing
-  about how much of it was right); blanks and dashes do not count, so a token typed in groups is the same token.
-  `ControlConnection` takes `auth` out of the request before a command sees it: no handler, printString or log has it.
-- **Where the token comes from**, in this order: `--control-token-file path` (the file's contents; `samaltak-ctl open`
-  writes one, mode 0600: ps shows its name, never the token), `$SAMALTAK_CONTROL_TOKEN`, `--control-token token` (for
-  `samaltak.args` on UEFI, where nothing shows a command line; on a host the VM warns that ps shows it to everyone).
-  One shorter than 16 characters is refused: the service does not listen (`control: the token has fewer than 16
-  characters: not listening`).
-- **Without one** the image makes one (`SecureRandom`) and shows it once, in groups of four: on the console,
-  `control: token 1a2b-3c4d-… (made at start, shown once: …)` (on UEFI also on the firmware's screen when the console is a
-  serial port), and when the World opens as a toast for five minutes. That is how an operator at a bare-metal machine
-  learns it. A token the service was given is never printed.
-- **One token a session** (`SessionToken`, System-Remote): the control service and the remote display take the same
-  token, read or made once (`SessionToken current`) and shown once, so either works without the other; an image resumed
-  from a snapshot reads or makes it again.
+  bare-metal machine. Every address still needs the token; nothing is encrypted (an SSH tunnel).
+- **The token** comes from `--control-token-file path` (hosted; `samaltak-ctl open` writes one, mode 0600) or
+  `--control-token` (UEFI only, in the private `samaltak.args`); without either the image makes one from the platform's
+  entropy and announces it once on the console (`control: token …`, on UEFI also on the firmware's screen). A request
+  without it is refused with code 4 before any command sees it.
+- **The remote display** (RFB) checks VeNCrypt passwords against the same verifier (`RfbServer>>checkToken:`), so the
+  control token opens either service.
 - **The display password**, for VNC authentication (RFB security type 2: at most 8 characters, DES, weak: whoever sees
   one exchange can find it offline), is a separate secret, **never derived from the token**: `--display-password-file
-  path` (its first line), else 8 characters made with `SecureRandom` (`SessionToken displayPassword`) and shown once
-  beside the token, `display: password …` on the console and a toast. ctlSession and crashLog redact it like the token.
+  path` (its first line), else 8 characters made with `SecureRandom` once a session and shown once on the console,
+  `display: password …`. ctlSession and crashLog redact it like the token.
 
 ## samaltak-ctl
 
-- `open` makes the token (Node's `crypto.randomBytes`) and keeps it in the session file
-  `$TMPDIR/samaltak-ctl/<session>.json`, mode 0600, written whole through a temporary file. Hosted, it reaches the VM in
-  `<session>.token` (0600) named by `--control-token-file`; the file stays while the session does (Rebuild & reboot execs
-  a VM with the same arguments, which reads it again) and `close` removes it. `open --uefi` gives it to
-  `make uefi-control` in the environment (`UEFI_CONTROL_TOKEN`), which writes it into `samaltak.args` on the ESP
-  (0600): no command line has it.
+- `open` makes the token and keeps it in the private session file `$TMPDIR/samaltak-ctl/<session>.json`. Hosted, it
+  reaches the VM in `<session>.token` (0600) named by `--control-token-file`; the file stays while the session does
+  (Rebuild & reboot execs a VM with the same arguments, which reads it again) and `close` removes it. `open --uefi`
+  gives it to `make uefi-control` in the environment (`UEFI_CONTROL_TOKEN`), which writes it into `samaltak.args` on
+  the ESP (0600): no command line has it.
 - `connect [--host h] --port n --token-file f` makes a session for an image something else started (`f`: `-` reads
-  stdin): it pings with the token and writes the session file only if the image accepts it (else exit 1 with the
-  image's `unauthorized`). The host defaults to `127.0.0.1`, the end of an SSH tunnel. Screenshots of a connected
-  session come back in the response, as on UEFI. `close` forgets a connected session; `close --quit` quits the image
-  first.
+  stdin): it pings with the token and writes the session file only if the image accepts it. The host defaults to
+  `127.0.0.1`, the end of an SSH tunnel. Screenshots of a connected session come back in the response, as on UEFI.
+  `close` forgets a connected session; `close --quit` quits the image first.
 - Every command sends the session's token. The samaltak.* pi functions redact it (ctlSession, crashLog), as they redact
   API keys and GitHub tokens.
 

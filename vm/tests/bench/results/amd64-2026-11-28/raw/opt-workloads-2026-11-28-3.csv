@@ -1,0 +1,70 @@
+# awfy 2026-11-28 09:22 vm=/workspace/repo/vm/build/samaltak image=/workspace/repo/build/samaltak.image vm-args='--jit opt' iterations=30
+# run Recompile inner=3
+Recompile,1,346740
+Recompile,2,90412
+Recompile,3,87035
+Recompile,4,78967
+Recompile,5,89407
+Recompile,6,61447
+Recompile,7,66504
+Recompile,8,73125
+Recompile,9,69636
+Recompile,10,58121
+Recompile,11,60429
+Recompile,12,59230
+Recompile,13,58337
+Recompile,14,59546
+Recompile,15,58576
+Recompile,16,57901
+Recompile,17,62095
+Recompile,18,58369
+Recompile,19,59344
+Recompile,20,57973
+Recompile,21,59739
+Recompile,22,58958
+Recompile,23,59464
+Recompile,24,60199
+Recompile,25,61924
+Recompile,26,70222
+Recompile,27,61202
+Recompile,28,60345
+Recompile,29,59741
+Recompile,30,60686
+# stats Recompile scavenges=37 fullGCs=0 scavengeMicroseconds=7717 fullGCMicroseconds=0 oldBytesUsed=1197168 oldBudget=0 edenBytes=0 bytesAllocated=633384872 rememberedSetSize=-11 processSwitches=8606 bytesTenured=1197168 weakSlotsCleared=0 contextsMaterialized=39264 frameFlushes=8606 jitMethodsCompiled=354 jitBytecodesCompiled=16103 jitCompileMicroseconds=313120 jitCodeBytes=4788232 jitCacheFlushes=0 jitEntries=80317 jitExits=72949 jitResumes=79721 jitOsrEntries=318 jitCompileFailures=3 jitInlineCacheMisses=23799 jitInlineCacheLinks=11528 jitPolymorphicCaches=762 jitMegamorphicSites=96 jitBlockCacheMisses=1428 jitPrimitiveCalls=244479 jitFrameWalks=330572 optMethodsCompiled=284 optBytecodesCompiled=14374 optCompileMicroseconds=312550 optCodeBytes=4694384 optDeoptimizations=40 optOsrEntries=1828 optInvalidations=39 optCompileFailures=9 optRuntimeSends=3 tenureAge=0 cpuTimeReconciles=3758 timerArms=1958 optBackgroundQueued=32 optBackgroundInstalled=29 optBackgroundDiscarded=3
+# total Recompile 2225674 us
+# run TextRendering inner=200
+TextRendering,1,131209
+TextRendering,2,104258
+TextRendering,3,105710
+TextRendering,4,102836
+TextRendering,5,104211
+TextRendering,6,114830
+TextRendering,7,107820
+TextRendering,8,107212
+TextRendering,9,108666
+TextRendering,10,107336
+TextRendering,11,88299
+TextRendering,12,93167
+TextRendering,13,102881
+TextRendering,14,100260
+TextRendering,15,109705
+TextRendering,16,103018
+TextRendering,17,120776
+TextRendering,18,116503
+TextRendering,19,115864
+TextRendering,20,108766
+TextRendering,21,113411
+TextRendering,22,108607
+TextRendering,23,110784
+TextRendering,24,90287
+TextRendering,25,81223
+TextRendering,26,89976
+TextRendering,27,86135
+TextRendering,28,103197
+TextRendering,29,101569
+TextRendering,30,104053
+# stats TextRendering scavenges=375 fullGCs=0 scavengeMicroseconds=45875 fullGCMicroseconds=0 oldBytesUsed=1202080 oldBudget=0 edenBytes=0 bytesAllocated=6144309328 rememberedSetSize=-10 processSwitches=28802 bytesTenured=1202080 weakSlotsCleared=0 contextsMaterialized=70824 frameFlushes=28802 jitMethodsCompiled=151 jitBytecodesCompiled=8680 jitCompileMicroseconds=58951 jitCodeBytes=1110032 jitCacheFlushes=0 jitEntries=89938 jitExits=89429 jitResumes=88309 jitOsrEntries=1213 jitCompileFailures=0 jitInlineCacheMisses=1082 jitInlineCacheLinks=930 jitPolymorphicCaches=24 jitMegamorphicSites=0 jitBlockCacheMisses=634 jitPrimitiveCalls=25652547 jitFrameWalks=508719 optMethodsCompiled=52 optBytecodesCompiled=6091 optCompileMicroseconds=57490 optCodeBytes=947256 optDeoptimizations=7 optOsrEntries=6976 optInvalidations=7 optCompileFailures=2 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=8529 timerArms=3115 optBackgroundQueued=4 optBackgroundInstalled=4 optBackgroundDiscarded=1
+# total TextRendering 3142569 us
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Recompile               1      346.7       59.7     2225.7
+# TextRendering           1      131.2      104.1     3142.6

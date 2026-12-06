@@ -98,15 +98,17 @@ height
 !
 lineHeight
 	"Height of a line box in points (the CSS line-height)."
-	^lineHeight ifNil: [(face ascender - face descender + face lineGap) * size / face unitsPerEm]
+	lineHeight isNil ifTrue: [lineHeight := ((face ascender - face descender + face lineGap) * size / face unitsPerEm) asFloat].
+	^lineHeight
 !
 baselineOffset
 	"Points from the top of a line box to the baseline: half the leading, then the ascent (CSS inline layout; like Chrome on macOS, the ascent is rounded and the descent rounded up to whole points)."
-	^baselineOffset ifNil: [
+	baselineOffset isNil ifTrue: [
 		| a d |
 		a := self ascent rounded.
 		d := self descent ceiling.
-		baselineOffset := (self lineHeight - (a + d)) / 2 + a]
+		baselineOffset := ((self lineHeight - (a + d)) / 2.0 + a) asFloat].
+	^baselineOffset
 !
 xHeight
 	^(face xHeight ifNil: [face ascender // 2]) * size / face unitsPerEm

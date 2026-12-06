@@ -1,0 +1,236 @@
+# compile-speed 2026-11-28 09:50 vm=/workspace/repo/vm/build/samaltak image=/workspace/repo/build/samaltak.image rounds=30 awfy-rounds=5
+# corpus,config,round,probes,compiled,bytes,instrs,compile_us,wall_us,code_bytes,extra
+full,baseline,1,630,634,18883,13937,3437,4254,761792,countedBytes=18926 failures=0
+full,baseline,10,630,635,18883,13937,4829,4408,1262968,countedBytes=25797 failures=0
+full,baseline,11,630,634,18883,13937,3453,4269,761792,countedBytes=18926 failures=0
+full,baseline,12,630,636,18883,13937,6032,4750,1767368,countedBytes=32794 failures=0
+full,baseline,13,630,636,18883,13937,6077,4872,1767368,countedBytes=32794 failures=0
+full,baseline,14,630,636,18883,13937,6002,4731,1767368,countedBytes=32794 failures=0
+full,baseline,15,630,634,18883,13937,4242,5066,761792,countedBytes=18926 failures=0
+full,baseline,16,630,636,18883,13937,5882,4542,1767368,countedBytes=32794 failures=0
+full,baseline,17,630,636,18883,13937,5810,4248,1767368,countedBytes=32794 failures=0
+full,baseline,18,630,636,18883,13937,5878,4298,1767368,countedBytes=32794 failures=0
+full,baseline,19,630,636,18883,13937,5985,4326,1767368,countedBytes=32794 failures=0
+full,baseline,2,630,634,18883,13937,3489,4352,761792,countedBytes=18926 failures=0
+full,baseline,20,630,635,18883,13937,4796,4421,1262968,countedBytes=25797 failures=0
+full,baseline,21,630,635,18883,13937,4694,4300,1262968,countedBytes=25797 failures=0
+full,baseline,22,630,635,18883,13937,4907,4496,1262968,countedBytes=25797 failures=0
+full,baseline,23,630,634,18883,13937,3470,4264,761792,countedBytes=18926 failures=0
+full,baseline,24,630,634,18883,13937,3452,4234,761792,countedBytes=18926 failures=0
+full,baseline,25,630,636,18883,13937,5968,4254,1767368,countedBytes=32794 failures=0
+full,baseline,26,630,636,18883,13937,5889,4542,1767368,countedBytes=32794 failures=0
+full,baseline,27,630,634,18883,13937,4088,4907,761792,countedBytes=18926 failures=0
+full,baseline,28,630,635,18883,13937,4846,4558,1262968,countedBytes=25797 failures=0
+full,baseline,29,630,635,18883,13937,4983,4432,1262968,countedBytes=25797 failures=0
+full,baseline,3,630,635,18883,13937,4738,4272,1262968,countedBytes=25797 failures=0
+full,baseline,30,630,636,18883,13937,6158,4750,1767368,countedBytes=32794 failures=0
+full,baseline,4,630,635,18883,13937,5184,4924,1262968,countedBytes=25797 failures=0
+full,baseline,5,630,636,18883,13937,5820,4476,1767368,countedBytes=32794 failures=0
+full,baseline,6,630,636,18883,13937,5746,4214,1767368,countedBytes=32794 failures=0
+full,baseline,7,630,634,18883,13937,3874,4673,761792,countedBytes=18926 failures=0
+full,baseline,8,630,636,18883,13937,5961,4588,1767368,countedBytes=32794 failures=0
+full,baseline,9,630,636,18883,13937,6492,4642,1767368,countedBytes=32794 failures=0
+full,cog,1,630,633,16400,15386,3000,2960,267968,xray=630 blocks=0 compactions=0
+full,cog,10,630,632,16400,15386,3000,3008,267968,xray=630 blocks=0 compactions=0
+full,cog,11,630,632,16400,15386,3000,2998,267968,xray=630 blocks=0 compactions=0
+full,cog,12,630,631,16400,15386,2000,2993,267968,xray=630 blocks=0 compactions=0
+full,cog,13,630,632,16400,15386,3000,2953,267968,xray=630 blocks=0 compactions=0
+full,cog,14,630,632,16400,15386,3000,2932,267968,xray=630 blocks=0 compactions=0
+full,cog,15,630,631,16400,15386,2000,2927,267968,xray=630 blocks=0 compactions=0
+full,cog,16,630,632,16400,15386,3000,2998,267968,xray=630 blocks=0 compactions=0
+full,cog,17,630,631,16400,15386,3000,2986,267968,xray=630 blocks=0 compactions=0
+full,cog,18,630,632,16400,15386,3000,2946,267968,xray=630 blocks=0 compactions=0
+full,cog,19,630,632,16400,15386,3000,3080,267968,xray=630 blocks=0 compactions=0
+full,cog,2,630,631,16400,15386,3000,2960,267968,xray=630 blocks=0 compactions=0
+full,cog,20,630,632,16400,15386,3000,3046,267968,xray=630 blocks=0 compactions=0
+full,cog,21,630,632,16400,15386,3000,2978,267968,xray=630 blocks=0 compactions=0
+full,cog,22,630,631,16400,15386,3000,2889,267968,xray=630 blocks=0 compactions=0
+full,cog,23,630,631,16400,15386,3000,3111,267968,xray=630 blocks=0 compactions=0
+full,cog,24,630,631,16400,15386,3000,2977,267968,xray=630 blocks=0 compactions=0
+full,cog,25,630,631,16400,15386,3000,3016,267968,xray=630 blocks=0 compactions=0
+full,cog,26,630,632,16400,15386,3000,2964,267968,xray=630 blocks=0 compactions=0
+full,cog,27,630,633,16400,15386,3000,2998,267968,xray=630 blocks=0 compactions=0
+full,cog,28,630,631,16400,15386,3000,2962,267968,xray=630 blocks=0 compactions=0
+full,cog,29,630,631,16400,15386,2000,2934,267968,xray=630 blocks=0 compactions=0
+full,cog,3,630,633,16400,15386,3000,3006,267968,xray=630 blocks=0 compactions=0
+full,cog,30,630,632,16400,15386,3000,3050,267968,xray=630 blocks=0 compactions=0
+full,cog,4,630,631,16400,15386,3000,2961,267968,xray=630 blocks=0 compactions=0
+full,cog,5,630,632,16400,15386,2000,2998,267968,xray=630 blocks=0 compactions=0
+full,cog,6,630,631,16400,15386,3000,2966,267968,xray=630 blocks=0 compactions=0
+full,cog,7,630,631,16400,15386,3000,2972,267968,xray=630 blocks=0 compactions=0
+full,cog,8,630,633,16400,15386,3000,2990,267968,xray=630 blocks=0 compactions=0
+full,cog,9,630,632,16400,15386,3000,2913,267968,xray=630 blocks=0 compactions=0
+full,opt,1,630,387,18883,13937,20504,29900,626768,lowerUs=4988 failures=21 countedBytes=9677
+full,opt,10,630,387,18883,13937,21406,31122,625240,lowerUs=5166 failures=22 countedBytes=9763
+full,opt,11,630,377,18883,13937,20512,30211,615400,lowerUs=5088 failures=20 countedBytes=9523
+full,opt,12,630,376,18883,13937,20755,30618,626936,lowerUs=5156 failures=21 countedBytes=9638
+full,opt,13,630,399,18883,13937,21169,30974,630536,lowerUs=5171 failures=22 countedBytes=9935
+full,opt,14,630,384,18883,13937,21257,31114,632584,lowerUs=5145 failures=21 countedBytes=9867
+full,opt,15,630,336,18883,13937,17374,26718,540344,lowerUs=6570 failures=18 countedBytes=8745
+full,opt,16,630,193,18883,13937,10496,19286,352200,lowerUs=6730 failures=16 countedBytes=5484
+full,opt,17,630,190,18883,13937,10150,19096,352456,lowerUs=6610 failures=16 countedBytes=5478
+full,opt,18,630,390,18883,13937,20733,30300,629472,lowerUs=5105 failures=21 countedBytes=9718
+full,opt,19,630,363,18883,13937,20668,30842,604880,lowerUs=5793 failures=22 countedBytes=9128
+full,opt,2,630,196,18883,13937,10101,18632,350840,lowerUs=6742 failures=16 countedBytes=5458
+full,opt,20,630,394,18883,13937,23123,33405,617376,lowerUs=5560 failures=20 countedBytes=9967
+full,opt,21,630,115,18883,13937,4110,11622,134640,lowerUs=6639 failures=10 countedBytes=3718
+full,opt,22,630,397,18883,13937,21779,32674,619544,lowerUs=5557 failures=22 countedBytes=10769
+full,opt,23,630,329,18883,13937,17856,27590,530088,lowerUs=6738 failures=16 countedBytes=8376
+full,opt,24,630,404,18883,13937,22228,31068,648032,lowerUs=5017 failures=22 countedBytes=9982
+full,opt,25,630,391,18883,13937,20944,31022,621512,lowerUs=5165 failures=21 countedBytes=9741
+full,opt,26,630,406,18883,13937,22568,32683,659688,lowerUs=5444 failures=21 countedBytes=10497
+full,opt,27,630,391,18883,13937,21534,31272,621128,lowerUs=5128 failures=22 countedBytes=9470
+full,opt,28,630,330,18883,13937,16984,26954,530168,lowerUs=6257 failures=15 countedBytes=8459
+full,opt,29,630,192,18883,13937,10140,18836,348344,lowerUs=6693 failures=15 countedBytes=5406
+full,opt,3,630,405,18883,13937,22614,32334,633088,lowerUs=5118 failures=22 countedBytes=9948
+full,opt,30,630,263,18883,13937,13679,22484,443496,lowerUs=6711 failures=16 countedBytes=7169
+full,opt,4,630,386,18883,13937,23439,32112,651712,lowerUs=4481 failures=23 countedBytes=10360
+full,opt,5,630,383,18883,13937,21234,31368,623336,lowerUs=5072 failures=20 countedBytes=9784
+full,opt,6,630,279,18883,13937,13523,22952,466688,lowerUs=6605 failures=16 countedBytes=7625
+full,opt,7,630,389,18883,13937,21553,31347,627832,lowerUs=5098 failures=21 countedBytes=9832
+full,opt,8,630,400,18883,13937,23473,33184,630456,lowerUs=4442 failures=21 countedBytes=9904
+full,opt,9,630,113,18883,13937,4019,11605,133176,lowerUs=6789 failures=10 countedBytes=3687
+noblock,baseline,1,591,595,15526,11614,3673,4405,614904,countedBytes=15569 failures=0
+noblock,baseline,10,591,595,15526,11614,2972,3742,614904,countedBytes=15569 failures=0
+noblock,baseline,11,591,595,15526,11614,2965,3682,614904,countedBytes=15569 failures=0
+noblock,baseline,12,591,595,15526,11614,3129,3871,614904,countedBytes=15569 failures=0
+noblock,baseline,13,591,595,15526,11614,2848,3600,614904,countedBytes=15569 failures=0
+noblock,baseline,14,591,595,15526,11614,3433,4140,614904,countedBytes=15569 failures=0
+noblock,baseline,15,591,595,15526,11614,2919,3653,614904,countedBytes=15569 failures=0
+noblock,baseline,16,591,595,15526,11614,3304,4092,614904,countedBytes=15569 failures=0
+noblock,baseline,17,591,596,15526,11614,4158,3757,1026248,countedBytes=21138 failures=0
+noblock,baseline,18,591,595,15526,11614,3456,4211,614904,countedBytes=15569 failures=0
+noblock,baseline,19,591,595,15526,11614,2886,3635,614904,countedBytes=15569 failures=0
+noblock,baseline,2,591,595,15526,11614,2908,3655,614904,countedBytes=15569 failures=0
+noblock,baseline,20,591,595,15526,11614,2947,3698,614904,countedBytes=15569 failures=0
+noblock,baseline,21,591,595,15526,11614,3563,4286,614904,countedBytes=15569 failures=0
+noblock,baseline,22,591,595,15526,11614,2936,3663,614904,countedBytes=15569 failures=0
+noblock,baseline,23,591,595,15526,11614,2931,3718,614904,countedBytes=15569 failures=0
+noblock,baseline,24,591,595,15526,11614,3652,4379,614904,countedBytes=15569 failures=0
+noblock,baseline,25,591,595,15526,11614,2943,3710,614904,countedBytes=15569 failures=0
+noblock,baseline,26,591,595,15526,11614,2902,3668,614904,countedBytes=15569 failures=0
+noblock,baseline,27,591,595,15526,11614,2865,3668,614904,countedBytes=15569 failures=0
+noblock,baseline,28,591,595,15526,11614,3555,4314,614904,countedBytes=15569 failures=0
+noblock,baseline,29,591,595,15526,11614,3377,4120,614904,countedBytes=15569 failures=0
+noblock,baseline,3,591,595,15526,11614,3677,4426,614904,countedBytes=15569 failures=0
+noblock,baseline,30,591,596,15526,11614,3897,3666,1026248,countedBytes=21138 failures=0
+noblock,baseline,4,591,596,15526,11614,4456,4374,1026248,countedBytes=21138 failures=0
+noblock,baseline,5,591,595,15526,11614,2849,3632,614904,countedBytes=15569 failures=0
+noblock,baseline,6,591,596,15526,11614,4066,3647,1026248,countedBytes=21138 failures=0
+noblock,baseline,7,591,595,15526,11614,3285,4043,614904,countedBytes=15569 failures=0
+noblock,baseline,8,591,595,15526,11614,3362,4109,614904,countedBytes=15569 failures=0
+noblock,baseline,9,591,596,15526,11614,4043,3622,1026248,countedBytes=21138 failures=0
+noblock,cog,1,591,594,14569,13805,3000,2682,242136,xray=591 blocks=0 compactions=0
+noblock,cog,10,591,592,14569,13805,3000,2686,242136,xray=591 blocks=0 compactions=0
+noblock,cog,11,591,594,14569,13805,3000,2696,242136,xray=591 blocks=0 compactions=0
+noblock,cog,12,591,592,14569,13805,2000,7950,242136,xray=591 blocks=0 compactions=0
+noblock,cog,13,591,594,14569,13805,2000,2734,242136,xray=591 blocks=0 compactions=0
+noblock,cog,14,591,593,14569,13805,2000,2645,242136,xray=591 blocks=0 compactions=0
+noblock,cog,15,591,593,14569,13805,2000,2686,242136,xray=591 blocks=0 compactions=0
+noblock,cog,16,591,593,14569,13805,3000,2662,242136,xray=591 blocks=0 compactions=0
+noblock,cog,17,591,593,14569,13805,2000,2692,242136,xray=591 blocks=0 compactions=0
+noblock,cog,18,591,592,14569,13805,2000,2604,242136,xray=591 blocks=0 compactions=0
+noblock,cog,19,591,593,14569,13805,2000,2676,242136,xray=591 blocks=0 compactions=0
+noblock,cog,2,591,593,14569,13805,3000,2682,242136,xray=591 blocks=0 compactions=0
+noblock,cog,20,591,592,14569,13805,2000,2621,242136,xray=591 blocks=0 compactions=0
+noblock,cog,21,591,594,14569,13805,3000,2682,242136,xray=591 blocks=0 compactions=0
+noblock,cog,22,591,594,14569,13805,3000,2738,242136,xray=591 blocks=0 compactions=0
+noblock,cog,23,591,592,14569,13805,3000,2904,242136,xray=591 blocks=0 compactions=0
+noblock,cog,24,591,592,14569,13805,2000,2716,242136,xray=591 blocks=0 compactions=0
+noblock,cog,25,591,593,14569,13805,2000,2605,242136,xray=591 blocks=0 compactions=0
+noblock,cog,26,591,592,14569,13805,3000,2723,242136,xray=591 blocks=0 compactions=0
+noblock,cog,27,591,593,14569,13805,3000,2626,242136,xray=591 blocks=0 compactions=0
+noblock,cog,28,591,593,14569,13805,2000,2790,242136,xray=591 blocks=0 compactions=0
+noblock,cog,29,591,592,14569,13805,2000,2658,242136,xray=591 blocks=0 compactions=0
+noblock,cog,3,591,593,14569,13805,3000,2842,242136,xray=591 blocks=0 compactions=0
+noblock,cog,30,591,594,14569,13805,2000,2649,242136,xray=591 blocks=0 compactions=0
+noblock,cog,4,591,594,14569,13805,3000,2676,242136,xray=591 blocks=0 compactions=0
+noblock,cog,5,591,593,14569,13805,2000,2606,242136,xray=591 blocks=0 compactions=0
+noblock,cog,6,591,593,14569,13805,2000,2654,242136,xray=591 blocks=0 compactions=0
+noblock,cog,7,591,592,14569,13805,3000,2696,242136,xray=591 blocks=0 compactions=0
+noblock,cog,8,591,593,14569,13805,3000,2620,242136,xray=591 blocks=0 compactions=0
+noblock,cog,9,591,593,14569,13805,2000,2664,242136,xray=591 blocks=0 compactions=0
+noblock,opt,1,591,368,15526,11614,20146,28625,586632,lowerUs=4390 failures=1 countedBytes=8786
+noblock,opt,10,591,375,15526,11614,21796,30144,602496,lowerUs=4443 failures=1 countedBytes=8922
+noblock,opt,11,591,242,15526,11614,11863,19346,375760,lowerUs=5807 failures=0 countedBytes=6036
+noblock,opt,12,591,370,15526,11614,20590,28870,578888,lowerUs=4360 failures=1 countedBytes=8931
+noblock,opt,13,591,369,15526,11614,19937,28164,573392,lowerUs=4205 failures=1 countedBytes=8826
+noblock,opt,14,591,233,15526,11614,13036,21205,378888,lowerUs=5933 failures=0 countedBytes=6279
+noblock,opt,15,591,368,15526,11614,20333,28634,581736,lowerUs=4335 failures=1 countedBytes=8867
+noblock,opt,16,591,376,15526,11614,21367,29826,585776,lowerUs=4258 failures=1 countedBytes=9018
+noblock,opt,17,591,374,15526,11614,21085,29618,591432,lowerUs=4331 failures=1 countedBytes=8984
+noblock,opt,18,591,374,15526,11614,20489,28834,582920,lowerUs=4285 failures=1 countedBytes=9015
+noblock,opt,19,591,375,15526,11614,19730,27976,580072,lowerUs=4238 failures=1 countedBytes=8933
+noblock,opt,2,591,376,15526,11614,20436,28569,581136,lowerUs=4352 failures=1 countedBytes=8999
+noblock,opt,20,591,374,15526,11614,19739,27915,583896,lowerUs=4180 failures=1 countedBytes=8893
+noblock,opt,21,591,365,15526,11614,20252,28334,586560,lowerUs=4182 failures=1 countedBytes=8838
+noblock,opt,22,591,374,15526,11614,20457,28776,578752,lowerUs=4292 failures=1 countedBytes=8936
+noblock,opt,23,591,392,15526,11614,20709,28748,588936,lowerUs=4251 failures=0 countedBytes=9317
+noblock,opt,24,591,386,15526,11614,21636,30211,610320,lowerUs=4478 failures=2 countedBytes=9657
+noblock,opt,25,591,377,15526,11614,20641,28516,600896,lowerUs=4268 failures=1 countedBytes=9158
+noblock,opt,26,591,373,15526,11614,21729,30062,583832,lowerUs=4306 failures=1 countedBytes=8970
+noblock,opt,27,591,380,15526,11614,21607,29990,609424,lowerUs=4417 failures=1 countedBytes=9054
+noblock,opt,28,591,367,15526,11614,19925,28165,579864,lowerUs=4281 failures=1 countedBytes=8724
+noblock,opt,29,591,377,15526,11614,19964,28851,589696,lowerUs=4607 failures=2 countedBytes=9844
+noblock,opt,3,591,378,15526,11614,21203,29526,586360,lowerUs=4251 failures=1 countedBytes=9110
+noblock,opt,30,591,375,15526,11614,19977,27805,582048,lowerUs=4208 failures=2 countedBytes=9049
+noblock,opt,4,591,370,15526,11614,21124,29400,594104,lowerUs=4357 failures=1 countedBytes=8967
+noblock,opt,5,591,367,15526,11614,19630,27995,585984,lowerUs=4328 failures=1 countedBytes=8763
+noblock,opt,6,591,366,15526,11614,19775,28042,571648,lowerUs=4309 failures=1 countedBytes=8889
+noblock,opt,7,591,350,15526,11614,20884,29860,610360,lowerUs=4784 failures=2 countedBytes=9241
+noblock,opt,8,591,377,15526,11614,21456,29868,585448,lowerUs=4278 failures=1 countedBytes=9014
+noblock,opt,9,591,382,15526,11614,21402,30006,592632,lowerUs=4344 failures=1 countedBytes=9256
+#
+# corpus config rounds probes compiled bytes instrs compile_us(median; cog: mean) us/method us/byte us/instr wall_us(median) wall/method code/byte code/instr
+# full     baseline   30  630    635  18883  13937    5083.5    8.01  0.2692  0.3647    4454.2    7.07   66.9   90.6
+# full     cog        30  630    632  16400  15386    2866.7    4.54  0.1748  0.1863    2977.5    4.73   16.3   17.4
+# full     opt        30  630    384  18883  13937   20744.0   54.09  1.0986  1.4884   30730.0   48.78   32.9   44.5
+# noblock  baseline   30  591    595  15526  11614    3294.5    5.54  0.2122  0.2837    3729.8    6.31   39.6   52.9
+# noblock  cog        30  591    593  14569  13805    2466.7    4.16  0.1693  0.1787    2682.5    4.54   16.6   17.5
+# noblock  opt        30  591    374  15526  11614   20473.0   54.74  1.3186  1.7628   28762.0   48.67   37.7   50.4
+# config benchmark runs first_ms(median) compile_ms(mean) share_of_first% compiled_units code_compaction_ms
+# baseline  Bounce         5      38.76      0.293     0.8     27.0     0.00
+# baseline  CD             5     184.84      1.101     0.6    117.0     0.00
+# baseline  DeltaBlue      5      59.28      0.820     1.4    108.2     0.00
+# baseline  Havlak         5     429.81      0.980     0.2    130.0     0.00
+# baseline  Json           5      70.97      0.618     0.9     80.4     0.00
+# baseline  List           5      30.67      0.277     0.9     27.0     0.00
+# baseline  Mandelbrot     5     200.37      0.287     0.1     20.6     0.00
+# baseline  NBody          5     505.32      0.378     0.1     44.0     0.00
+# baseline  Permute        5      35.71      0.264     0.7     22.0     0.00
+# baseline  Queens         5      35.77      0.251     0.7     26.0     0.00
+# baseline  Richards       5      35.10      0.548     1.6    104.8     0.00
+# baseline  Sieve          5      47.84      0.263     0.5     21.0     0.00
+# baseline  Storage        5      55.63      0.296     0.5     25.0     0.00
+# baseline  Towers         5      22.93      0.267     1.2     29.0     0.00
+# cog       Bounce         5      48.03      0.200     0.4     18.6     0.00
+# cog       CD             5     211.14      0.600     0.3    118.0     0.00
+# cog       DeltaBlue      5      82.49      0.600     0.7    111.4     0.00
+# cog       Havlak         5     405.24      1.400     0.3    272.0     0.00
+# cog       Json           5      43.47      0.400     0.9    105.2     0.00
+# cog       List           5      45.23      0.000     0.0     16.2     0.40
+# cog       Mandelbrot     5     299.42      0.200     0.1     12.0     0.20
+# cog       NBody          5     520.35      1.200     0.2    164.4     0.00
+# cog       Permute        5      55.83      0.000     0.0     11.8     0.00
+# cog       Queens         5      60.38      0.000     0.0     14.4     0.40
+# cog       Richards       5      39.51      0.400     1.0     98.8     0.00
+# cog       Sieve          5      94.52      0.200     0.2     56.8     1.00
+# cog       Storage        5     102.49      0.200     0.2     59.4     0.40
+# cog       Towers         5      29.39      0.200     0.7     20.0     0.00
+# opt       Bounce         5      14.76      1.983    13.4     33.8     0.00
+# opt       CD             5      81.17     14.466    17.8    172.2     0.00
+# opt       DeltaBlue      5     118.19     78.712    66.6    207.0     0.00
+# opt       Havlak         5     150.03     35.581    23.7    195.4     0.00
+# opt       Json           5      49.74     28.713    57.7    127.8     0.00
+# opt       List           5      12.17      0.679     5.6     29.2     0.00
+# opt       Mandelbrot     5      52.68      1.693     3.2     21.2     0.00
+# opt       NBody          5      89.17      3.061     3.4     45.2     0.00
+# opt       Permute        5      21.45      1.236     5.8     25.8     0.00
+# opt       Queens         5      19.74      2.148    10.9     34.4     0.00
+# opt       Richards       5      16.38      2.905    17.7    114.6     0.00
+# opt       Sieve          5      26.84      0.925     3.4     24.6     0.00
+# opt       Storage        5      30.59      0.943     3.1     27.8     0.00
+# opt       Towers         5      13.48      0.910     6.8     31.4     0.00
+# baseline  TOTAL first iterations 1753.0 ms, compile 6.6 ms, 0.4%
+# cog       TOTAL first iterations 2037.5 ms, compile 5.6 ms, 0.3%
+# opt       TOTAL first iterations 696.4 ms, compile 174.0 ms, 25.0%

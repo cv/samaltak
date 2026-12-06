@@ -154,6 +154,38 @@ ffiWindow: win width: w height: h
 	<returns: 'int32_t'>
 	(w < 1 or: [w > 16r7FFFFFFF or: [h < 1 or: [h > 16r7FFFFFFF]]]) ifTrue: [^0].
 	^(windows setSize: win asInt32 width: w asInt32 height: h asInt32) ifTrue: [1] ifFalse: [0]
+!
+ffiWindow: win background: rgb
+	"What the window shows where no frame is drawn: rgb 16rRRGGBB."
+	<function>
+	<approvedFFI: 401 symbol: 'platform_windows_set_background' arguments: #(3 3) result: 1>
+	<var: #win type: 'int64_t'>
+	<var: #rgb type: 'int64_t'>
+	<returns: 'int32_t'>
+	(rgb < 0 or: [rgb > 16rFFFFFF]) ifTrue: [^0].
+	^(windows setBackground: win asInt32 rgb: rgb asUInt32) ifTrue: [1] ifFalse: [0]
+!
+ffiWindow: win minimumWidth: w height: h
+	"The window's content is never smaller than w × h points."
+	<function>
+	<approvedFFI: 429 symbol: 'platform_windows_set_minimum_size' arguments: #(3 3 3) result: 1>
+	<var: #win type: 'int64_t'>
+	<var: #w type: 'int64_t'>
+	<var: #h type: 'int64_t'>
+	<returns: 'int32_t'>
+	(w < 0 or: [w > 16r7FFFFFFF or: [h < 0 or: [h > 16r7FFFFFFF]]]) ifTrue: [^0].
+	^(windows setMinimumSize: win asInt32 width: w asInt32 height: h asInt32) ifTrue: [1] ifFalse: [0]
+!
+ffiWindow: win presentingWidth: w height: h
+	"A frame of w × h points is about to be presented in the window."
+	<function>
+	<approvedFFI: 419 symbol: 'platform_windows_presenting' arguments: #(3 3 3) result: 1>
+	<var: #win type: 'int64_t'>
+	<var: #w type: 'int64_t'>
+	<var: #h type: 'int64_t'>
+	<returns: 'int32_t'>
+	(w < 1 or: [w > 16r7FFFFFFF or: [h < 1 or: [h > 16r7FFFFFFF]]]) ifTrue: [^0].
+	^(windows presenting: win asInt32 width: w asInt32 height: h asInt32) ifTrue: [1] ifFalse: [0]
 ! !
 
 !SDLPlatform methodsFor: '*VM-Platform-window-events'!
@@ -291,6 +323,41 @@ ffiWindow: win fillRects: bytes size: n
 			height: (self windowWire: bytes at: o + 12 count: 4) asInt32
 			rgba: (self windowWire: bytes at: o + 16 count: 4) asUInt32].
 	^(windows presentSurface: w) ifTrue: [1] ifFalse: [0]
+!
+ffiSystemTheme
+	"The appearance the system shows (macOS: light or dark): 1 light, 2 dark, 0 if it does not tell."
+	<function>
+	<approvedFFI: 428 symbol: 'platform_windows_system_theme' arguments: #() result: 1>
+	<returns: 'int32_t'>
+	^windows systemTheme asInt32
+!
+ffiWindowCornerRadius: win
+	"The radius (points) the system rounds the window's corners with: a desktop window's on macOS; 0 if square."
+	<function>
+	<approvedFFI: 427 symbol: 'platform_windows_corner_radius' arguments: #(3) result: 1>
+	<var: #win type: 'int64_t'>
+	<returns: 'int32_t'>
+	^(windows cornerRadius: win asInt32) asInt32
+!
+ffiDesktopArea: bytes capacity: cap
+	"The area of the primary display that docked bars leave free: x, y, width and height in points (int32, little-endian)."
+	<function>
+	<approvedFFI: 426 symbol: 'platform_windows_desktop_area' arguments: #(9) result: 1>
+	<var: #bytes type: 'uint8_t *'>
+	<var: #cap type: 'uint64_t'>
+	<returns: 'int32_t'>
+	| x y w h |
+	cap ~= 16 ifTrue: [^0].
+	x := self local: 'int'.
+	y := self local: 'int'.
+	w := self local: 'int'.
+	h := self local: 'int'.
+	(windows desktopAreaX: x y: y width: w height: h) ifFalse: [^0].
+	self windowWire: bytes at: 0 put: x value asUInt32 count: 4.
+	self windowWire: bytes at: 4 put: y value asUInt32 count: 4.
+	self windowWire: bytes at: 8 put: w value asUInt32 count: 4.
+	self windowWire: bytes at: 12 put: h value asUInt32 count: 4.
+	^1
 !
 ffiWindow: win icon: bytes size: n width: w
 	"Set the window's icon: w pixels wide, 4 bytes each (red, green, blue, alpha; not premultiplied), rows top to bottom."

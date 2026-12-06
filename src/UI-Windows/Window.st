@@ -1,5 +1,5 @@
 Object subclass: #Window
-	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick'
+	instanceVariableNames: 'title bounds content world layer process queue state invalid fullRedraw redrawQueued resizePending busy busyLabel collapsed expandedExtent keyboardFocus capture hover contentCursor remoteName focusAmount minExtent animations tickPending handlingSince lastInputTime closeActions drawError showsSuspended shownChip lastClick canvasBuffers canvasLists'
 	classVariableNames: 'ChromeStyle ErrorHandler'
 	package: 'UI-Windows'!
 
@@ -379,6 +379,8 @@ close
 	self removeFromWorld.
 	closeActions do: [:each | [each cull: self] on: Error do: [:e | e return: nil]].
 	state := #closed.
+	canvasBuffers := nil.
+	canvasLists := nil.
 	p := process.
 	(p isNil or: [p isTerminated]) ifFalse: [p terminate]
 !
@@ -552,20 +554,86 @@ stepAnimationsAt: ms
 	invalid := true
 !
 redraw
-	"Draw my content into a fresh Canvas and publish its DisplayList."
-	| full |
+	"Draw my content into a Canvas (reusing an idle scratch buffer) and publish its DisplayList."
+	| full slot list |
 	invalid := false.
 	world isNil ifTrue: [^self].
 	full := fullRedraw.
 	fullRedraw := false.
-	layer contentList: (self contentDisplayListFresh: full).
+	slot := self freeCanvasBufferSlot.
+	list := self contentDisplayListFresh: full buffer: (canvasBuffers at: slot).
+	canvasBuffers at: slot put: list vertices.
+	layer contentList: list.
+	self changed
+!
+freeCanvasBufferSlot
+	"A slot whose buffer no list in use has: the published one, the one being rendered, and the one my layer's surface shows (damage-limited rendering diffs the next list with it, Layer>>damageFor:pixels:differ:)."
+	| cur rend shown busy1 busy2 busy3 need |
+	canvasBuffers isNil ifTrue: [
+		canvasBuffers := Array new: 4.
+		canvasLists := Array new: 4].
+	cur := layer contentList.
+	rend := layer renderingContent.
+	shown := layer renderedContent.
+	busy1 := cur isNil ifTrue: [nil] ifFalse: [cur vertices].
+	busy2 := rend isNil ifTrue: [nil] ifFalse: [rend vertices].
+	busy3 := shown isNil ifTrue: [nil] ifFalse: [shown vertices].
+	need := cur isNil ifTrue: [32768] ifFalse: [cur byteCount + 4096].
+	1 to: canvasBuffers size do: [:i | | buf list |
+		buf := canvasBuffers at: i.
+		list := canvasLists at: i.
+		"an empty slot (nil) is free: nil is also what rend or shown may be"
+		((buf isNil or: [buf ~~ busy1 and: [buf ~~ busy2 and: [buf ~~ busy3]]])
+			and: [list isNil or: [list ~~ cur and: [list ~~ rend and: [list ~~ shown]]]]) ifTrue: [
+			(buf isNil or: [buf size < need]) ifTrue: [
+				canvasBuffers at: i put: (ByteArray new: ((need + 16384) max: 32768))].
+			^i]].
+	^1
+!
+canFastPatch
+	"Answer whether my published DisplayList can be patched in place into an idle buffered slot."
+	| cur |
+	(world isNil or: [state ~~ #open or: [collapsed or: [invalid or: [fullRedraw or: [resizePending or: [drawError notNil or: [View isVerifyingDrawing or: [Canvas replaysSegments not]]]]]]]]) ifTrue: [^false].
+	cur := layer contentList.
+	(cur isNil or: [cur byteCount = 0]) ifTrue: [^false].
+	^cur extent x = bounds width
+		and: [cur extent y = bounds height
+		and: [cur scale = world displayScale]]
+!
+beginFastPatch
+	"Copy the published DisplayList vertices into an idle triple-buffered slot for in-place patching; answer its slot index."
+	| cur slot buf bytes list |
+	cur := layer contentList.
+	slot := self freeCanvasBufferSlot.
+	buf := canvasBuffers at: slot.
+	bytes := cur byteCount.
+	buf replaceFrom: 1 to: bytes with: cur vertices startingAt: 1.
+	list := canvasLists at: slot.
+	list isNil ifTrue: [
+		list := DisplayList new.
+		canvasLists at: slot put: list].
+	list setVertices: buf count: cur vertexCount batches: cur batches extent: cur extent scale: cur scale.
+	^slot
+!
+fastPatchListAt: slot
+	^canvasLists at: slot
+!
+commitFastPatch: slot
+	layer contentList: (canvasLists at: slot).
 	self changed
 !
 contentDisplayListFresh: aBoolean
+	"Draw my content (all anew if aBoolean, else replaying the views that did not change) and answer an independently owned DisplayList. My Process."
+	^self contentDisplayListFresh: aBoolean buffer: nil
+!
+contentDisplayListFresh: aBoolean buffer: aByteArrayOrNil
 	"Draw my content (all anew if aBoolean, else replaying the views that did not change) and answer the DisplayList. My Process."
 	| canvas rect |
-	canvas := Canvas extent: bounds extent scale: world displayScale
-		capacity: (layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 32768]).
+	canvas := aByteArrayOrNil isNil
+		ifTrue: [
+			Canvas extent: bounds extent scale: world displayScale
+				capacity: (layer contentList isNil ifTrue: [32768] ifFalse: [layer contentList byteCount + 4096])]
+		ifFalse: [Canvas extent: bounds extent scale: world displayScale buffer: aByteArrayOrNil].
 	"Tabbed, beside my tab the desk shows: my layer clears to transparent and the content area to paper."
 	layer clearColor: (self isTabbed ifTrue: [Color transparent] ifFalse: [nil]).
 	(collapsed or: [content isNil]) ifFalse: [
@@ -733,6 +801,16 @@ restartProcess
 chromeKey
 	"What my chrome depends on; the compositor re-renders my layer when it changes."
 	^Array with: bounds extent with: (focusAmount * 50) rounded with: title with: collapsed with: self class chromeStyle
+!
+chromeMatches: aKey
+	"Answer whether aKey equals my chromeKey without allocating."
+	aKey isNil ifTrue: [^false].
+	^(aKey at: 1) x = bounds width
+		and: [(aKey at: 1) y = bounds height
+		and: [(aKey at: 2) = (focusAmount * 50) rounded
+		and: [(aKey at: 3) = title
+		and: [(aKey at: 4) == collapsed
+		and: [aKey size >= 5 and: [(aKey at: 5) == self class chromeStyle]]]]]]
 !
 drawTitleOn: c in: bar
 	"The title tab between the close box and the chip; when focused (f: focus amount) black, with stripes on both sides."

@@ -1,5 +1,5 @@
 ToolPane subclass: #SystemMonitor
-	instanceVariableNames: 'data span spanToggle samplingLabel heapReadout heapChart allocChart cpuReadout cpuChart statusBar timer nextTick ticks hoverX hoverY hoverChart tipLines tipPoint'
+	instanceVariableNames: 'data span spanToggle samplingLabel heapReadout heapChart allocChart cpuReadout cpuChart statusBar timer tickBlock nextTick ticks hoverX hoverY hoverChart tipLines tipPoint heapKey heapCells cpuKey cpuSharesBuf lastSampleCount lastOwnTenths'
 	classVariableNames: ''
 	package: 'Tools'!
 
@@ -17,6 +17,10 @@ initialize
 	ticks := 0.
 	data := SystemMonitorData new.
 	data span: span.
+	heapKey := Array new: 11.
+	heapCells := Array new: 6.
+	cpuSharesBuf := Array new: SystemMonitorData namedCount withAll: 0.
+	cpuKey := Array new: 3 + (SystemMonitorData namedCount * 2).
 	self build
 !
 build
@@ -103,7 +107,7 @@ start
 !
 scheduleTick
 	"Keep the phase: a sample that came late delays the next one less. The millisecond clock starts again with the image (a restart): then the phase does too."
-	| w now interval |
+	| w now interval delayMs |
 	w := self window.
 	w isNil ifTrue: [^self].
 	interval := SystemMonitorData interval.
@@ -111,7 +115,12 @@ scheduleTick
 	nextTick := (nextTick isNil or: [(now - nextTick) abs > interval])
 		ifTrue: [now + interval]
 		ifFalse: [nextTick + interval].
-	timer := w after: (nextTick - now max: 10) do: [self tick]
+	delayMs := nextTick - now max: 10.
+	timer isNil
+		ifTrue: [
+			tickBlock isNil ifTrue: [tickBlock := [self tick]].
+			timer := w after: delayMs do: tickBlock]
+		ifFalse: [timer rescheduleAfter: delayMs]
 !
 tick
 	| w |
@@ -128,13 +137,36 @@ windowClosed
 !
 sample
 	"Take a sample; the charts paint it when they draw next. The values and the named Processes change less often, so they can be read."
+	| w |
 	data sample.
 	ticks := ticks + 1.
 	ticks \\ 10 = 1 ifTrue: [data updateNamed].
-	(self window notNil and: [self window isCollapsed]) ifTrue: [^self].
-	self charts do: [:each | each invalidate].
+	w := self window.
+	(w notNil and: [w isCollapsed]) ifTrue: [^self].
 	ticks \\ 5 = 1 ifTrue: [self updateValues].
-	hoverX isNil ifFalse: [self updateTip]
+	hoverX isNil ifFalse: [self updateTip].
+	(hoverX isNil and: [w notNil and: [w canFastPatch and: [self tryFastPatchWindow: w]]]) ifTrue: [^self].
+	heapChart ownDrawingChanged.
+	allocChart ownDrawingChanged.
+	cpuChart ownDrawingChanged.
+	self requestRedraw
+!
+tryFastPatchWindow: aWindow
+	| s slot list |
+	s := aWindow world displayScale.
+	(heapChart bringUpToDateFast: s) ifFalse: [^false].
+	(allocChart bringUpToDateFast: s) ifFalse: [^false].
+	(cpuChart bringUpToDateFast: s) ifFalse: [^false].
+	slot := aWindow beginFastPatch.
+	list := aWindow fastPatchListAt: slot.
+	((heapChart patchInDisplayList: list)
+		and: [(allocChart patchInDisplayList: list)
+		and: [cpuChart patchInDisplayList: list]]) ifFalse: [^false].
+	heapChart ownDrawingChanged.
+	allocChart ownDrawingChanged.
+	cpuChart ownDrawingChanged.
+	aWindow commitFastPatch: slot.
+	^true
 !
 setSpan: microseconds
 	span = microseconds ifTrue: [^self].
@@ -158,12 +190,11 @@ averageOver: microseconds do: aBlock
 !
 cpuShares
 	"Over the last second: {VM. named shares by slot. other. idle} (percent)."
-	| named shares other idle vm total |
+	| named shares other idle total |
 	named := data named.
 	shares := Array new: named size withAll: 0.
 	other := 0.
 	idle := 0.
-	vm := 0.
 	total := self averageOver: 1000000 do: [:s :o | | f |
 		f := o asFloat / (s interval max: 1).
 		s processesDo: [:p :us | | slot |
@@ -175,13 +206,159 @@ cpuShares
 	^Array with: (shares inject: other into: [:a :b | a + b]) * 100.0 / total with: (shares collect: [:x | x * 100.0 / total]) with: other * 100.0 / total with: idle * 100.0 / total
 !
 updateValues
-	| s |
+	| s sz |
 	data isEmpty ifTrue: [^self].
 	s := data last.
-	heapReadout cells: (self heapCellsFor: s).
-	cpuReadout cells: self cpuCells.
-	samplingLabel text: 'every ', SystemMonitorData interval printString, ' ms', ProfilerFormat dot, (ProfilerFormat count: data size), ' samples'.
-	statusBar text: 'this window samples in its own Process: ', (self class percent: self ownShare), ' CPU over the last 5 s', ProfilerFormat dot, 'hover a chart for its values'
+	self updateHeapValuesFor: s.
+	self updateCpuValues.
+	sz := data size.
+	sz = lastSampleCount ifFalse: [
+		lastSampleCount := sz.
+		samplingLabel text: 'every ', SystemMonitorData interval printString, ' ms', ProfilerFormat dot, (ProfilerFormat count: sz), ' samples'].
+	self updateStatusBar
+!
+updateHeapValuesFor: s
+	| t1 t0 serial idx alloc scavenges pause covered fulls lastFull k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 k11 changed |
+	t1 := s time.
+	t0 := t1 - 5000000.
+	serial := data serial.
+	alloc := 0.
+	scavenges := 0.
+	pause := 0.
+	covered := 0.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial] whileTrue: [ | x o |
+		x := data sampleAt: idx.
+		x start < t1 ifFalse: [idx := serial + 1] ifTrue: [
+			o := (x time min: t1) - (x start max: t0).
+			o > 0 ifTrue: [
+				covered := covered + o.
+				alloc := alloc + (x allocationRate * o).
+				x time > t0 ifTrue: [scavenges := scavenges + x scavenges. pause := pause + x gcMicros]].
+			idx := idx + 1]].
+	covered = 0 ifTrue: [covered := 1].
+	fulls := 0.
+	lastFull := nil.
+	idx := data serialAtOrAfter: t1 - span.
+	idx to: serial do: [:i | | x |
+		x := data sampleAt: i.
+		x fullGCs > 0 ifTrue: [fulls := fulls + x fullGCs. lastFull := x]].
+	k1 := self class bytesKey: s oldUsed.
+	k2 := s oldUsed * 100 // (s oldBudget max: 1).
+	k3 := self class bytesKey: s oldBudget.
+	k4 := self class bytesKey: s edenFill.
+	k5 := self class bytesKey: s edenSize.
+	k6 := self class bytesKey: alloc / covered.
+	k7 := (scavenges * 1000000.0 / covered * 10.0) rounded.
+	k8 := (pause * 100.0 / covered * 10.0) rounded.
+	k9 := fulls.
+	k10 := lastFull isNil ifTrue: [-1] ifFalse: [lastFull fullGCMicros].
+	k11 := lastFull isNil ifTrue: [self class ageKey: span] ifFalse: [self class ageKey: t1 - lastFull time].
+	changed := false.
+	((heapKey at: 1) = k1 and: [(heapKey at: 2) = k2]) ifFalse: [
+		heapKey at: 1 put: k1; at: 2 put: k2.
+		heapCells at: 1 put: (Array with: 'old' with: 'old space' with: (self class bytes: s oldUsed) with: k2 printString, '%' with: #l4).
+		changed := true].
+	(heapKey at: 3) = k3 ifFalse: [
+		heapKey at: 3 put: k3.
+		heapCells at: 2 put: (Array with: 'budget' with: 'budget' with: (self class bytes: s oldBudget) with: '' with: #dashed).
+		changed := true].
+	((heapKey at: 4) = k4 and: [(heapKey at: 5) = k5]) ifFalse: [
+		heapKey at: 4 put: k4; at: 5 put: k5.
+		heapCells at: 3 put: (Array with: 'eden' with: 'eden' with: '≈', (self class bytes: s edenFill) with: 'of ', (self class bytes: s edenSize) with: #l5).
+		changed := true].
+	(heapKey at: 6) = k6 ifFalse: [
+		heapKey at: 6 put: k6.
+		heapCells at: 4 put: (Array with: 'alloc' with: 'allocating' with: (self class rate: alloc / covered) with: '' with: #ink4).
+		changed := true].
+	((heapKey at: 7) = k7 and: [(heapKey at: 8) = k8]) ifFalse: [
+		heapKey at: 7 put: k7; at: 8 put: k8.
+		heapCells at: 5 put: (Array with: 'scavenges' with: 'scavenges' with: (ProfilerFormat oneDecimal: scavenges * 1000000.0 / covered), '/s' with: (self class percent: pause * 100.0 / covered), ' paused' with: #ink3).
+		changed := true].
+	((heapKey at: 9) = k9 and: [(heapKey at: 10) = k10 and: [(heapKey at: 11) = k11]]) ifFalse: [
+		heapKey at: 9 put: k9; at: 10 put: k10; at: 11 put: k11.
+		heapCells at: 6 put: (Array with: 'full-gcs' with: 'full GCs' with: fulls printString
+			with: (lastFull isNil
+				ifTrue: ['in ', (self class age: span)]
+				ifFalse: [(ProfilerFormat ms: lastFull fullGCMicros), ', ', (self class age: t1 - lastFull time), ' ago'])
+			with: #rule).
+		changed := true].
+	changed ifTrue: [heapReadout cells: heapCells copy]
+!
+updateCpuValues
+	| named n t1 t0 serial idx other idle total vmSum vmPct idlePct otherPct vmT idleT otherT changed cells ci |
+	named := data named.
+	n := named size.
+	1 to: n do: [:i | cpuSharesBuf at: i put: 0].
+	other := 0.
+	idle := 0.
+	total := 0.
+	t1 := data last time.
+	t0 := t1 - 1000000.
+	serial := data serial.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial] whileTrue: [ | s o |
+		s := data sampleAt: idx.
+		s start < t1 ifFalse: [idx := serial + 1] ifTrue: [
+			o := (s time min: t1) - (s start max: t0).
+			o > 0 ifTrue: [ | f buf cnt |
+				total := total + o.
+				f := o asFloat / (s interval max: 1).
+				buf := s cpuBuffer.
+				cnt := s cpuCount.
+				ci := 1.
+				[ci <= cnt] whileTrue: [ | p us slot |
+					p := buf at: ci.
+					us := buf at: ci + 1.
+					slot := 0.
+					1 to: n do: [:ni | (named at: ni) == p ifTrue: [slot := ni]].
+					slot > 0
+						ifTrue: [cpuSharesBuf at: slot put: (cpuSharesBuf at: slot) + (us * f)]
+						ifFalse: [other := other + (us * f)].
+					ci := ci + 2].
+				other := other + (s unaccounted * f).
+				idle := idle + (s idle * f)].
+			idx := idx + 1]].
+	total = 0 ifTrue: [total := 1].
+	vmSum := other.
+	1 to: n do: [:i | vmSum := vmSum + (cpuSharesBuf at: i)].
+	vmPct := vmSum * 100.0 / total.
+	idlePct := idle * 100.0 / total.
+	otherPct := other * 100.0 / total.
+	vmT := (vmPct * 10.0) rounded.
+	idleT := (idlePct * 10.0) rounded.
+	otherT := (otherPct * 10.0) rounded.
+	changed := (cpuKey at: 1) ~= vmT or: [(cpuKey at: 2) ~= idleT or: [(cpuKey at: 3) ~= otherT]].
+	1 to: n do: [:i | | p shT |
+		p := named at: i.
+		shT := p isNil ifTrue: [-1] ifFalse: [((cpuSharesBuf at: i) * 1000.0 / total) rounded].
+		((cpuKey at: 3 + (i * 2 - 1)) == p and: [(cpuKey at: 3 + (i * 2)) = shT]) ifFalse: [changed := true]].
+	changed ifFalse: [^self].
+	cpuKey at: 1 put: vmT; at: 2 put: idleT; at: 3 put: otherT.
+	ci := 2.
+	1 to: n do: [:i | | p shT |
+		p := named at: i.
+		shT := p isNil ifTrue: [-1] ifFalse: [((cpuSharesBuf at: i) * 1000.0 / total) rounded].
+		cpuKey at: 3 + (i * 2 - 1) put: p; at: 3 + (i * 2) put: shT.
+		p isNil ifFalse: [ci := ci + 1]].
+	cells := Array new: ci.
+	cells at: 1 put: (Array with: 'vm' with: 'VM total' with: (self class percent: vmPct) with: (self class percent: idlePct), ' idle' with: #rule).
+	ci := 1.
+	1 to: n do: [:i | | p |
+		p := named at: i.
+		p isNil ifFalse: [
+			ci := ci + 1.
+			cells at: ci put: (Array with: 'process-', i printString with: (self class labelOf: p) with: (self class percent: (cpuSharesBuf at: i) * 100.0 / total) with: '' with: (#(#l1 #l2 #l3 #l4) at: i))]].
+	cells at: ci + 1 put: (Array with: 'other' with: 'other' with: (self class percent: otherPct) with: '' with: #ink4).
+	cpuReadout cells: cells
+!
+updateStatusBar
+	| share tenths |
+	share := self ownShare.
+	tenths := (share * 10.0) rounded.
+	tenths = lastOwnTenths ifTrue: [^self].
+	lastOwnTenths := tenths.
+	statusBar text: 'this window samples in its own Process: ', (self class percent: share), ' CPU over the last 5 s', ProfilerFormat dot, 'hover a chart for its values'
 !
 heapCellsFor: s
 	| alloc scavenges pause fulls lastFull covered |
@@ -223,10 +400,23 @@ cpuCells
 !
 ownShare
 	"My window's Process's CPU over the last 5 s (percent)."
-	| me used total |
+	| me used total t1 t0 serial idx |
+	data isEmpty ifTrue: [^0].
 	me := Processor activeProcess.
 	used := 0.
-	total := self averageOver: 5000000 do: [:s :o | used := used + ((s timeFor: me) * o asFloat / (s interval max: 1))].
+	total := 0.
+	t1 := data last time.
+	t0 := t1 - 5000000.
+	serial := data serial.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial] whileTrue: [ | s o |
+		s := data sampleAt: idx.
+		s start < t1 ifFalse: [idx := serial + 1] ifTrue: [
+			o := (s time min: t1) - (s start max: t0).
+			o > 0 ifTrue: [
+				total := total + o.
+				used := used + ((s timeFor: me) * o asFloat / (s interval max: 1))].
+			idx := idx + 1]].
 	^total = 0 ifTrue: [0] ifFalse: [used * 100.0 / total]
 ! !
 
@@ -306,6 +496,16 @@ drawOverlayOn: aCanvas
 bytes: anInteger
 	^self megabytes: anInteger / 1048576.0
 !
+bytesKey: anInteger
+	| mb |
+	mb := anInteger / 1048576.0.
+	mb >= 1000 ifTrue: [^3000000 + (mb / 1024.0 * 10.0) rounded].
+	mb >= 100 ifTrue: [^2000000 + mb rounded].
+	mb >= 1 ifTrue: [
+		mb = mb rounded ifTrue: [^1500000 + mb rounded].
+		^1000000 + (mb * 10.0) rounded].
+	^(mb * 1024.0) rounded
+!
 megabytes: mb
 	mb >= 1000 ifTrue: [^(ProfilerFormat oneDecimal: mb / 1024.0), ' GB'].
 	mb >= 100 ifTrue: [^mb rounded printString, ' MB'].
@@ -322,6 +522,10 @@ age: microseconds
 	"10.2 s, 2 min"
 	microseconds >= 120000000 ifTrue: [^(microseconds / 60000000) rounded printString, ' min'].
 	^ProfilerFormat seconds: microseconds
+!
+ageKey: microseconds
+	microseconds >= 120000000 ifTrue: [^1000000 + (microseconds / 60000000) rounded].
+	^(microseconds / 100000.0) rounded
 !
 count: n of: aString
 	^n printString, ' ', aString, (n = 1 ifTrue: [''] ifFalse: ['s'])

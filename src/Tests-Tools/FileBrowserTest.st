@@ -24,6 +24,11 @@ opened: aWindow
 	"Wait for aWindow's Process to have browsed: its queue may be empty while it still does."
 	self in: aWindow do: [nil]
 !
+resizeWindowTo: anExtent
+	"Wait for the queued layout before inspecting it or resizing again."
+	window extent: anExtent.
+	self in: window do: []
+!
 namesIn: anInteger
 	^((browser listAt: anInteger) items collect: [:each | each name]) asArray
 !
@@ -32,11 +37,6 @@ directories
 !
 reveal: aPath
 	self in: window do: [browser reveal: aPath]
-!
-resizeTo: aPoint
-	"Resize the window and wait until it laid out its content: that is a step it queues (Window>>queueResize), which may run only after the test read the layout half of it."
-	self in: window do: [window bounds: (window bounds origin extent: aPoint)].
-	self in: window do: [nil]
 !
 tokenTypeAt: anInteger
 	"The viewer scans its text when it draws, in its window's Process: read there."
@@ -294,7 +294,7 @@ testLargeFileOpensFastAndDrawsOnlyTheRowsShown
 testColumnsScrollSideways
 	| columns |
 	columns := browser columns.
-	self resizeTo: 900 @ 500.
+	self resizeWindowTo: 900 @ 500.
 	"Three columns and the preview: the preview at the right edge, the first column out of view."
 	self reveal: 'src/Tools/FileBrowser.st'.
 	self assert: columns scrollTotal > columns width.
@@ -302,8 +302,8 @@ testColumnsScrollSideways
 	self assert: columns preview bounds right equals: columns width.
 	self assert: (browser listAt: 1) bounds right <= 0.
 	"Wider, then narrower again: the end stays in view."
-	self resizeTo: 1300 @ 500.
-	self resizeTo: 900 @ 500.
+	self resizeWindowTo: 1300 @ 500.
+	self resizeWindowTo: 900 @ 500.
 	self assert: columns preview bounds right equals: columns width.
 	"Four columns: left, left brings the first back."
 	self reveal: 'vm/platform/tests'.
@@ -346,7 +346,7 @@ testRemoteNames
 testRetainedDrawing
 	| mismatch |
 	View verifyDrawing: true.
-	[self resizeTo: 900 @ 500.
+	[self resizeWindowTo: 900 @ 500.
 	 self reveal: 'vm/gen/interpreter.c'.
 	 self in: window do: [browser viewer scrollOffset: 4000; selectFrom: 9000 to: 9400].
 	 self moveTo: (self pointOfSegment: 2).

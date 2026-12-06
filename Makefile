@@ -56,11 +56,49 @@ translate: image
 	$(VM) $(OUT)/samaltak.image --headless --eval "[VMTranslator generateVM. 'ok'] on: Error do: [:e | e messageText]"
 	$(MAKE) -C vm $(BUILD_JOBS)
 
+# Compile the VM directly from Lowtalk to native code without generating C or invoking a C compiler: ARM64 Mach-O on
+# macOS, x86-64 ELF on Linux.
+# Profile-guided: vm/direct.profdata (ARM64) or vm/direct-x86_64.profdata (if present) steers optimization;
+# `make vm-direct-pgo` retrains it. NO_PGO=1 skips it.
+DIRECT_PGO_PROFILE := $(if $(filter x86_64 amd64,$(shell uname -m)),vm/direct-x86_64.profdata,vm/direct.profdata)
+ifeq ($(and $(wildcard $(DIRECT_PGO_PROFILE)),$(if $(NO_PGO),,yes)),yes)
+  DIRECT_PLATFORM_EXPR = LowtalkCompiler buildPlatformVMTo: '$(OUT)/samaltak-direct' profile: '$(DIRECT_PGO_PROFILE)'
+  DIRECT_HEADLESS_EXPR = LowtalkCompiler buildHeadlessVMTo: '$(OUT)/samaltak-direct-headless' profile: '$(DIRECT_PGO_PROFILE)'
+else
+  DIRECT_PLATFORM_EXPR = LowtalkCompiler buildPlatformVMTo: '$(OUT)/samaltak-direct'
+  DIRECT_HEADLESS_EXPR = LowtalkCompiler buildHeadlessVMTo: '$(OUT)/samaltak-direct-headless'
+endif
+
+vm-direct: image
+	$(VM) $(OUT)/samaltak.image --headless --eval "$(DIRECT_PLATFORM_EXPR)"
+
+vm-direct-headless: image
+	$(VM) $(OUT)/samaltak.image --headless --eval "$(DIRECT_HEADLESS_EXPR)"
+
+# Bootstrap the native VM from boot/bootvm.c + boot/seed.image without vm/gen/.
+vm-bootstrap:
+	OUT=$(OUT)/bootstrap boot/bootstrap.sh $(OUT)/samaltak-bootstrap
+
+vm-bootstrap-verify:
+	OUT=$(OUT)/bootstrap VERIFY=1 boot/bootstrap.sh $(OUT)/samaltak-bootstrap
+
+vm-direct-pgo: image
+	rm -rf $(OUT)/pgo
+	mkdir -p $(OUT)/pgo/prof
+	$(VM) $(OUT)/samaltak.image --headless --eval "LowtalkCompiler buildPlatformVMForProfileGenTo: '$(OUT)/pgo/samaltak-pgo-gen' metaFile: '$(OUT)/pgo/profile.meta' defaultRaw: '$(OUT)/pgo/prof/default.profraw'"
+	LTC_PROFRAW=$(OUT)/pgo/prof/1.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/2.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/bench.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/3.profraw $(OUT)/pgo/samaltak-pgo-gen --jit baseline $(OUT)/samaltak.image --headless --eval "$$(cat vm/tests/bench/suite-samaltak.st)" > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/4.profraw $(OUT)/pgo/samaltak-pgo-gen $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/5.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --test KernelTestProxy CollectionTest StringTest IntegerTest FloatTest CompilerTest > /dev/null
+	LTC_PROFRAW=$(OUT)/pgo/prof/6.profraw $(OUT)/pgo/samaltak-pgo-gen --jit none $(OUT)/samaltak.image --headless --eval "| r f d s a b | r := 0. 1 to: 200000 do: [:i | r := r + i]. f := 0.0. 1 to: 50000 do: [:i | f := f + (i * 1.5)]. d := Dictionary new. 1 to: 5000 do: [:i | d at: i put: i]. 1 to: 5000 do: [:i | d at: i]. s := WriteStream on: String new. 1 to: 3000 do: [:i | s nextPutAll: i printString]. 1 to: 50000 do: [:i | a := Array new: 4. a at: 1 put: i]. b := [:x | x + 1]. 1 to: 100000 do: [:i | r := b value: r]. r" > /dev/null
+	$(VM) $(OUT)/samaltak.image --headless --eval "LTCProfileData mergeRawFiles: #('$(OUT)/pgo/prof/1.profraw' '$(OUT)/pgo/prof/2.profraw' '$(OUT)/pgo/prof/3.profraw' '$(OUT)/pgo/prof/4.profraw' '$(OUT)/pgo/prof/5.profraw' '$(OUT)/pgo/prof/6.profraw') metaFile: '$(OUT)/pgo/profile.meta' toProfile: '$(DIRECT_PGO_PROFILE)'"
+	rm -rf $(OUT)/pgo
+
 # The image's tests under each JIT, every method compiled on its first activation (under opt also optimized after
-# one more, and again with deoptimization stress); Tests-Kernel also with a code cache small enough to be flushed
-# again and again (x86-64's code is a third bigger than arm64's: in 1 MB it thrashes so hard that the slowest tests
-# time out, 2 MB still flushes hundreds of times).
-STRESS_CACHE_MB := $(if $(filter x86_64 amd64,$(shell uname -m)),2,1)
+# one more, and again with deoptimization stress); Tests-Kernel also with a code cache small enough to flush
+# repeatedly. Use 3 MB on x86-64 to avoid pathological recompilation.
+STRESS_CACHE_MB := $(if $(filter x86_64 amd64,$(shell uname -m)),3,1)
 test-jit: $(TEST_IMAGE)
 	$(MAKE) test-jit-none
 	$(MAKE) test-jit-baseline
@@ -95,7 +133,7 @@ PLATFORM_CHECK = @[ -f vm/build/.variant-platform ] || { echo "make test: FAILED
 # suite first, each part's output shown when it ends; every part's VMs hold the machine's test slots (tests/st_suite.sh,
 # tests/with-slot).
 # Every part runs to its end (-k).
-TEST_CORE_PARTS := suite vm gen layering fresh-seed ffi cli-quit resume-rng verify-gc heap weather agents wodify pi-functions docs
+TEST_CORE_PARTS := suite vm gen layering fresh-seed ffi cli-quit resume-rng verify-gc forward-stress heap weather agents wodify pi-functions docs
 TEST_CORE_JOBS ?= $(words $(TEST_CORE_PARTS))
 # make -j N -O, but one at a time on make 3.81 (macOS's), which has no -O
 TEST_PARTS_SYNC = $(if $(filter 3.%,$(MAKE_VERSION)),-j1,-j$(1) -O --no-print-directory)
@@ -140,6 +178,8 @@ test-core-part-verify-gc:
 	SAMALTAK_VERIFY_GC=1 tests/st_suite.sh $(OUT)/samaltak.image --eden 1 -- Tests-Kernel Tests-Compiler
 test-core-part-heap:
 	tests/st_suite.sh $(OUT)/samaltak.image --max-heap 128 -- LowSpaceTest StackOverflowTest
+test-core-part-forward-stress:
+	SAMALTAK_VERIFY_GC=1 SAMALTAK_FORWARD_STRESS=1 tests/st_suite.sh $(OUT)/samaltak.image --eden 1 -- Tests-Kernel Tests-Compiler Tests-VM
 test-core-part-weather: fresh-runtime
 	tests/st_suite.sh $(OUT)/runtime.image -- Weather --load apps/Weather
 test-core-part-agents: fresh-runtime
@@ -291,9 +331,9 @@ nv-shaders: $(OUT)/samaltak.image
 # firmware, on this machine's CPU if it is UEFI_ARCH (KVM, or Hypervisor.framework on macOS), and fails unless the VM
 # exits 0; UEFI_ARGS are its arguments after the image (disk:). uefi-ui boots the World in a QEMU window (USB keyboard,
 # virtio tablet; the console on stdio). uefi-control boots it without a window, its control service (--control on
-# 0.0.0.0 in the guest) forwarded from 127.0.0.1:UEFI_CONTROL_PORT, UEFI_CONTROL_ARGS after it (samaltak-ctl open --uefi);
-# its token from the environment's UEFI_CONTROL_TOKEN, written into samaltak.args (mode 0600) and never on a command
-# line, else one the image makes and shows on the console (docs/remote.md).
+# 0.0.0.0 in the guest) forwarded from 127.0.0.1:UEFI_CONTROL_PORT (samaltak-ctl open --uefi). It reads the CLI's
+# UEFI_CONTROL_TOKEN from the environment into owner-only samaltak.args, never onto a host command line. If unset,
+# the guest generates and displays a token using firmware entropy (QEMU's virtio-rng).
 # The guest's network is QEMU's user network (NAT, DHCP, DNS) on a UEFI_NIC without its option ROM, which the image
 # drives: e1000e on x86-64 (q35's default), virtio-net-pci on arm64 (virt's); a virtio-rng, so that the firmware offers EFI_RNG_PROTOCOL (SecureRandom's entropy). test-uefi runs the tests there that need no platform layer (no files, processes
 # or ptys from Smalltalk), LowSpaceTest and StackOverflowTest in a 128 MB heap, opens the World on the firmware's screen and moves its pointer by remote input, drives the VM with
@@ -404,6 +444,9 @@ UEFI_RUN_DIR = $(if $(filter-out $(UEFI),$(UEFI_RUN)),mkdir -p $(UEFI_RUN)/esp/E
 	&& { [ -f $(UEFI_RUN)/image.disk ] || cp $(CP_SPARSE) $(UEFI)/image.disk $(UEFI_RUN)/image.disk; })
 uefi-run: uefi
 	$(MAKE) uefi-boot
+# Recreate rather than truncate: umask does not change an existing file's mode.
+UEFI_ARGS_FILE := $(UEFI)/esp/samaltak.args
+UEFI_WRITE_ARGS = rm -f "$(UEFI_ARGS_FILE)" && umask 077 && set -C && printf '%s\n'
 uefi-boot:
 	$(UEFI_RUN_DIR)
 	printf '%s\n' --max-heap $(UEFI_HEAP) $(UEFI_VM_ARGS) disk: $(UEFI_ARGS) > $(UEFI_RUN)/esp/samaltak.args
@@ -430,8 +473,10 @@ UEFI_TESTS := CompilerTest ParserTest ScannerTest ClassTest CollectionTest Conte
 	GitHubClientTest SourceFilerGitHubTest SourceUpdateTest PosixDeviceTest ZLibTest PNGCodecTest AgentImageTest \
 	SoftwareGPUTest FrameTapTest PixelPackTest
 UEFI_WORLD := | w t | w := UIWindows startUp. RemoteInputDevice default inject: {1. nil. 123. 45. 0. 0. nil. w displayWindow windowId}. t := Time millisecondClockValue. [w dispatcher pointer = (123 @ 45) or: [Time millisecondClockValue - t > 20000]] whileFalse: [(Delay forMilliseconds: 50) wait]. Smalltalk vm stderrWrite: 'world ', w extent printString, ' ', Renderer default device isSoftware printString, ' ', w dispatcher pointer rounded printString, (String with: Character lf)
-UEFI_NET := | s buf n | s := RemoteSocket connectTo: '10.0.2.2' port: $$P timeout: 20000. s sendAll: '{\"cmd\": \"ping\", \"auth\": \"', ControlServer current token, '\"}', (String with: Character lf). buf := ByteArray new: 200. n := s receiveInto: buf timeout: 20000. s close. (buf copyFrom: 1 to: n) asString
-UEFI_NET_BULK := | src req s buf n chunk out t ms resp ok more | src := String new: 1000000. 1 to: src size do: [:i | src at: i put: (Character value: 97 + (i * 7 rem: 26))]. req := '{\"cmd\": \"eval\", \"auth\": \"', ControlServer current token, '\", \"source\": \"''', src, ''' reverse\"}', (String with: Character lf). t := Time millisecondClockValue. s := RemoteSocket connectTo: '10.0.2.2' port: $$P timeout: 20000. s sendAll: req. out := WriteStream on: (String new: 1100000). buf := ByteArray new: 65536. more := true. [more] whileTrue: [n := s receiveInto: buf timeout: 60000. chunk := (buf copyFrom: 1 to: n) asString. out nextPutAll: chunk. more := n > 0 and: [(chunk includes: Character lf) not]]. ms := Time millisecondClockValue - t. s close. resp := out contents. ok := (resp includesSubstring: '\"ok\":true') and: [resp includesSubstring: src reverse]. 'bulk ', ok printString, ' ', (req size + resp size) printString, ' bytes in ', ms printString, ' ms'
+# Resolve the credential in the guest's boot arguments; the host client's argv gets only this expression.
+UEFI_NET_AUTH := (Smalltalk argumentAfter: '--control-token')
+UEFI_NET := | s buf n | s := RemoteSocket connectTo: '10.0.2.2' port: $$P timeout: 20000. s sendAll: '{\"cmd\": \"ping\", \"auth\": \"', $(UEFI_NET_AUTH), '\"}', (String with: Character lf). buf := ByteArray new: 200. n := s receiveInto: buf timeout: 20000. s close. (buf copyFrom: 1 to: n) asString
+UEFI_NET_BULK := | src req s buf n chunk out t ms resp ok more | src := String new: 1000000. 1 to: src size do: [:i | src at: i put: (Character value: 97 + (i * 7 rem: 26))]. req := '{\"cmd\": \"eval\", \"auth\": \"', $(UEFI_NET_AUTH), '\", \"source\": \"''', src, ''' reverse\"}', (String with: Character lf). t := Time millisecondClockValue. s := RemoteSocket connectTo: '10.0.2.2' port: $$P timeout: 20000. s sendAll: req. out := WriteStream on: (String new: 1100000). buf := ByteArray new: 65536. more := true. [more] whileTrue: [n := s receiveInto: buf timeout: 60000. chunk := (buf copyFrom: 1 to: n) asString. out nextPutAll: chunk. more := n > 0 and: [(chunk includes: Character lf) not]]. ms := Time millisecondClockValue - t. s close. resp := out contents. ok := (resp includesSubstring: '\"ok\":true') and: [resp includesSubstring: src reverse]. 'bulk ', ok printString, ' ', (req size + resp size) printString, ' bytes in ', ms printString, ' ms'
 UEFI_NET_DRIVER := 'driver ', NetworkStack active interface class name
 UEFI_DRIVER = $(if $(filter e1000e,$(1)),E1000eInterface,VirtioNetInterface)
 UEFI_RESET := Smalltalk vm stderrWrite: 'menu ', ((((ToolsMenu worldMenuAt: nil) itemLabeled: 'System') submenu) selectableItems collect: [:i | i label]) asArray printString, (String with: Character lf). Firmware restart
@@ -586,6 +631,6 @@ clean:
 	$(MAKE) -C vm clean
 	rm -rf build vm/build/ffi-test-exports vm/build/ffi-no-platform
 
-.PHONY: $(addprefix test-uefi-part-,$(UEFI_TEST_PARTS)) $(addprefix test-core-part-,$(TEST_CORE_PARTS)) $(addprefix test-tools-part-,$(TEST_TOOLS_PARTS)) all vm seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control uefi-firmware test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test-nv nv-kernels nv-shaders test video mindblown-video jit-video clean
+.PHONY: $(addprefix test-uefi-part-,$(UEFI_TEST_PARTS)) $(addprefix test-core-part-,$(TEST_CORE_PARTS)) $(addprefix test-tools-part-,$(TEST_TOOLS_PARTS)) all vm vm-direct vm-direct-headless vm-bootstrap vm-bootstrap-verify seed image fresh-image run translate uefi uefi-run uefi-boot uefi-ui uefi-control uefi-firmware test-uefi test-uefi-nic test-vm test-jit test-jit-none test-jit-baseline test-jit-opt test-jit-deopt test-jit-cache test-core test-tools test-nv nv-kernels nv-shaders test video mindblown-video jit-video clean
 
 .PHONY: test-ffi-arity test-ffi-bigint-owned test-ffi-gpu-paged test-ffi-headless test-ffi-no-platform test-ffi-display

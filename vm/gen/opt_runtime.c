@@ -11,27 +11,27 @@ static int32_t rt_act_rcv[256];
 static int32_t rt_act_vals[256];
 jit_method *rt_all[16384];
 int32_t rt_all_count;
-static int32_t rt_bg_depth;
-static bool rt_bg_flushed;
-static bool rt_bg_gc_stale;
-bool rt_bg_hold;
-static bool rt_bg_installing;
+static bool rt_bg_emit;
+static int32_t rt_bg_entry;
 static uint64_t rt_bg_key;
 static jit_method *rt_bg_lower;
 static oop rt_bg_method;
 static bool rt_bg_ok;
-static int32_t rt_bg_osr;
-static jit_method *rt_bg_prev;
-static uint64_t rt_bg_redo_key;
-static uint32_t rt_bg_signature;
+static bool rt_bg_owned;
+static int32_t rt_bg_params;
+static bool rt_bg_prepared;
 static bool rt_bg_stale;
 static uint32_t rt_bg_stamp;
-static int32_t rt_bg_start;
-atomic_int rt_bg_state;
-static int32_t rt_bg_thread;
-static bool rt_bg_unboxed;
-static uint64_t rt_bg_worker_us;
-static bool rt_bg_young;
+static bool rt_bg_started;
+static int32_t rt_bg_state;
+static bool rt_bg_stop;
+static uint8_t rt_bg_sync_only[8192];
+static bool rt_bg_test_hold;
+static uint64_t rt_bg_test_key;
+static bool rt_bg_test_mode;
+static int32_t rt_bg_test_outcome;
+static bool rt_bg_tried;
+static int32_t rt_bg_valid;
 static int32_t rt_deopt_count;
 static oop rt_deopt_vals[8192];
 static uint64_t rt_failed[8192];
@@ -45,10 +45,9 @@ static bool rt_opt_young_overflow;
 static int32_t rt_sig_count;
 static oop rt_sig_ctx[8];
 static uint32_t rt_stamp;
-uint64_t rt_stat_bg_deferred;
 uint64_t rt_stat_bg_discarded;
-uint64_t rt_stat_bg_jobs;
-uint64_t rt_stat_bg_us;
+uint64_t rt_stat_bg_installed;
+uint64_t rt_stat_bg_queued;
 uint64_t rt_stat_deopts;
 uint64_t rt_stat_invalidations;
 uint64_t rt_stat_opt_bytecodes;
@@ -80,16 +79,19 @@ static jit_method *rt_units[8192];
 static int32_t rt_variant_count;
 static int32_t rt_written;
 
-static bool back_end(bool trace);
-static void bg_optimize(oop m, int32_t s, int32_t t, int32_t d, jit_method *h, jit_method *p);
+static void bg_complete(void);
+static void bg_discard(void);
+static void bg_note_discard(void);
 static void bg_poll(void);
+static bool bg_request(oop m, jit_method *h);
+static void bg_reset(void);
 static void *bg_run(void *unused);
+static void bg_wait(void);
 static uint32_t closure_signature_of(frame *f);
 static void decode(jit_method *h, int64_t k, frame *f, uint64_t *regs, int mode);
 static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode);
 static void fill_objects(void);
 static int64_t frame_size_of(oop m, oop c);
-static bool front_end(oop m);
 static bool make_objects(jit_method *h);
 static void make_sunk(int32_t s, oop ctx);
 static uint64_t mix(uint64_t h0, oop c, int32_t i, int d, oop fc);
@@ -111,10 +113,6 @@ void opt_runtime_all_roots(void (*fn)(oop *))
     oop *pool;
     int64_t i_4;
     oop o_2;
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        rt_bg_stale = true;
-        rt_bg_gc_stale = true;
-    }
     if (rt_deopt_count == 0) {
         goto exit_decoded_roots;
     }
@@ -140,417 +138,371 @@ exit_decoded_roots:;
     end_writing();
 }
 
-/* OptRuntime>>backEnd: */
-static bool back_end(bool trace)
+/* OptRuntime>>bgComplete */
+static void bg_complete(void)
 {
-    cleanup(ob_entry_block);
-    if (trace) {
-        print();
+    oop m;
+    jit_method *h;
+    jit_method *o;
+    if (rt_bg_stale || (flush_pending || (!rt_bg_ok))) {
+        bg_discard();
+        return;
     }
-    return (!opt_full) && opt_regalloc_allocate(ob_param_slots, ob_valid_slots);
+    m = rt_bg_method;
+    h = jit_runtime_lookup(m);
+    if ((h != rt_bg_lower) || ((!((h != NULL) && ((h->flags & JM_FAILED) == 0))) || (h->opt != 0))) {
+        bg_discard();
+        return;
+    }
+    if (rt_all_count >= OPT_MAX_HEADERS) {
+        bg_invalidate();
+        flush_pending = true;
+        bg_discard();
+        return;
+    }
+    bg_reset();
+    rt_bg_emit = true;
+    o = optimize(m, h);
+    rt_bg_emit = false;
+    if (o == NULL) {
+        bg_note_discard();
+    } else {
+        rt_stat_bg_installed = rt_stat_bg_installed + 1;
+        rt_bg_test_outcome = 3;
+    }
 }
 
-/* OptRuntime>>background */
-bool background(void)
+/* OptRuntime>>bgDiscard */
+static void bg_discard(void)
 {
-    if (!((jit_flags & JIT_FLAG_BG) != 0)) {
-        return false;
-    }
-    if (rt_bg_thread == 0) {
-        rt_bg_thread = 2;
-        if ((getenv("SAMALTAK_OPT_TRACE") == NULL) && (jit_threads_available() && jit_start_thread(bg_run))) {
-            rt_bg_thread = 1;
-        }
-    }
-    return rt_bg_thread == 1;
+    bg_note_discard();
+    bg_reset();
 }
 
-/* OptRuntime>>bgOptimize:start:osr:depth:lower:previous: */
-static void bg_optimize(oop m, int32_t s, int32_t t, int32_t d, jit_method *h, jit_method *p)
+/* OptRuntime>>bgInvalidate */
+void bg_invalidate(void)
 {
-    int32_t r_bg_retry_count;
-    int32_t n;
-    int32_t n_2;
-    uint32_t r_hash_of;
-    uint32_t h_2;
-    bool r_over_limit;
-    char *limit;
-    int64_t t0;
-    bool ok;
-    uint32_t r_hash_of_2;
-    uint32_t h_3;
-    uint64_t k;
-    uint64_t key;
-    int32_t i;
-    int64_t n_3;
-    uint32_t r_hash_of_3;
-    uint32_t h_4;
-    bool r_bg_mentions_young;
-    int32_t n_4;
-    opt_node *nd;
-    uint64_t o;
-    uint64_t o_2;
-    uint64_t o_3;
-    oop o_4;
-    int32_t i_2;
-    opt_act *a;
-    oop o_5;
-    uint64_t o_6;
-    bool r_mentions_young;
-    int32_t i_3;
-    oop o_7;
-    int32_t i_4;
-    oop o_8;
-    int32_t i_5;
-    oop o_9;
-    int i_6;
-    oop o_10;
-    oop o_11;
-    int32_t r_bg_retry_count_2;
-    int32_t n_5;
-    int32_t n_6;
-    uint32_t r_hash_of_4;
-    uint32_t h_5;
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        rt_stat_bg_deferred = rt_stat_bg_deferred + 1;
-        n_2 = ({
-    n = initial_count(m);
-    r_bg_retry_count = n < 64 ? n : 64;
-    r_bg_retry_count; });
-        opt_counts[({
-    h_2 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of = h_2 != 0 ? h_2 : assign_hash_of(m);
-    r_hash_of; }) & 65535] = n_2;
-        return;
+    if (rt_bg_owned) {
+        rt_bg_stale = true;
     }
-    if (((s != 0) || (t != 0)) && (rt_unit_count >= 6144)) {
-        return;
-    }
-    if (({
-    limit = getenv("SAMALTAK_OPT_LIMIT");
-    r_over_limit = (limit != NULL) && (rt_stat_opt_compiled >= (uint64_t)atol(limit));
-    r_over_limit; })) {
-        return;
-    }
-    t0 = now_us();
-    rt_unit_start = s;
-    rt_unit_osr = t;
-    rt_unit_depth = d;
-    ok = front_end(m);
-    rt_unit_start = 0;
-    rt_unit_osr = 0;
-    rt_stat_opt_us = rt_stat_opt_us + (uint64_t)(now_us() - t0);
-    if (!ok) {
-        if (getenv("SAMALTAK_OPT_BG_TRACE") != NULL) {
-            fprintf(stderr, "opt bg: build failed (block %d, loop %d)\n", s, t);
-        }
-        rt_stat_opt_failed = rt_stat_opt_failed + 1;
-        k = ((((uint64_t)({
-    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_2 = h_3 != 0 ? h_3 : assign_hash_of(m);
-    r_hash_of_2; })) ^ (((uint64_t)t) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)t) & 0xFFFF);
-        key = k | 9223372036854775808ULL;
-        i = (int32_t)((key ^ (key >> 29)) & 8191);
-        n_3 = 0;
-        while (rt_failed[i] != 0) {
-            n_3 = n_3 + 1;
-            if (n_3 >= 4096) {
-                goto exit_note_failed_key;
-            }
-            i = (i + 1) & 8191;
-        }
-        rt_failed[i] = key;
-    exit_note_failed_key:;
-        return;
-    }
-    rt_bg_method = m;
-    rt_bg_lower = h;
-    rt_bg_prev = p;
-    rt_bg_start = s;
-    rt_bg_osr = t;
-    rt_bg_depth = d;
-    rt_bg_signature = rt_unit_signature;
-    rt_bg_stamp = rt_stamp;
-    rt_bg_key = ((((uint64_t)({
-    h_4 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_3 = h_4 != 0 ? h_4 : assign_hash_of(m);
-    r_hash_of_3; })) ^ (((uint64_t)t) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)t) & 0xFFFF);
-    rt_bg_stale = false;
-    rt_bg_gc_stale = false;
-    rt_bg_flushed = false;
-    rt_bg_young = ({
-    if ((uint64_t)(rt_bg_method - young_lo) < young_hi - young_lo) {
-        r_bg_mentions_young = true;
-        goto exit_bg_mentions_young;
-    }
-    for (n_4 = 0; n_4 <= opt_node_count - 1; n_4++) {
-        nd = opt_nodes + n_4;
-        o = (uint64_t)nd->aux;
-        if ((o - young_lo < young_hi - young_lo) || ({
-    o_2 = (uint64_t)nd->aux2;
-    (o_2 - young_lo < young_hi - young_lo) || ({
-    o_3 = nd->tcls;
-    (o_3 - young_lo < young_hi - young_lo) || ({
-    o_4 = nd->ffi_owner;
-    (uint64_t)(o_4 - young_lo) < young_hi - young_lo; }); }); })) {
-            r_bg_mentions_young = true;
-            goto exit_bg_mentions_young;
-        }
-    }
-    for (i_2 = 0; i_2 <= opt_act_count - 1; i_2++) {
-        a = opt_acts + i_2;
-        o_5 = a->method;
-        if (((uint64_t)(o_5 - young_lo) < young_hi - young_lo) || ({
-    o_6 = a->rcv_class;
-    o_6 - young_lo < young_hi - young_lo; })) {
-            r_bg_mentions_young = true;
-            goto exit_bg_mentions_young;
-        }
-    }
-    r_bg_mentions_young = ({
-    if ((uint64_t)(ob_root_method - young_lo) < young_hi - young_lo) {
-        r_mentions_young = true;
-        goto exit_mentions_young;
-    }
-    for (i_3 = 0; i_3 <= ob_dep_count - 1; i_3++) {
-        o_7 = ob_deps[i_3];
-        if ((uint64_t)(o_7 - young_lo) < young_hi - young_lo) {
-            r_mentions_young = true;
-            goto exit_mentions_young;
-        }
-    }
-    for (i_4 = 0; i_4 <= ob_ana_count - 1; i_4++) {
-        o_8 = ob_ana_methods[i_4];
-        if ((uint64_t)(o_8 - young_lo) < young_hi - young_lo) {
-            r_mentions_young = true;
-            goto exit_mentions_young;
-        }
-    }
-    for (i_5 = 0; i_5 <= ob_no_inline_count - 1; i_5++) {
-        o_9 = ob_no_inline[i_5];
-        if ((uint64_t)(o_9 - young_lo) < young_hi - young_lo) {
-            r_mentions_young = true;
-            goto exit_mentions_young;
-        }
-    }
-    for (i_6 = 0; i_6 <= 7; i_6++) {
-        o_10 = ob_foreign_m[i_6];
-        if (((uint64_t)(o_10 - young_lo) < young_hi - young_lo) || ({
-    o_11 = ob_no_foreign_m[i_6];
-    (uint64_t)(o_11 - young_lo) < young_hi - young_lo; })) {
-            r_mentions_young = true;
-            goto exit_mentions_young;
-        }
-    }
-    r_mentions_young = false;
-exit_mentions_young:;
-    r_mentions_young; });
-exit_bg_mentions_young:;
-    r_bg_mentions_young; });
-    ps_unbox_off = false;
-    if ((opt_node_count < BG_MIN_NODES) && (getenv("SAMALTAK_OPT_BG_INLINE") == NULL)) {
-        t0 = now_us();
-        rt_bg_ok = back_end(false);
-        rt_stat_opt_us = rt_stat_opt_us + (uint64_t)(now_us() - t0);
-        rt_bg_unboxed = ps_unboxed;
-        rt_bg_worker_us = 0;
-        atomic_store_explicit(&rt_bg_state, BG_DONE, memory_order_relaxed);
-        bg_poll();
-        return;
-    }
-    rt_stat_bg_jobs = rt_stat_bg_jobs + 1;
-    n_6 = ({
-    n_5 = initial_count(m);
-    r_bg_retry_count_2 = n_5 < 64 ? n_5 : 64;
-    r_bg_retry_count_2; });
-    opt_counts[({
-    h_5 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_4 = h_5 != 0 ? h_5 : assign_hash_of(m);
-    r_hash_of_4; }) & 65535] = n_6;
-    if (getenv("SAMALTAK_OPT_BG_INLINE") != NULL) {
-        rt_bg_ok = back_end(false);
-        rt_bg_unboxed = ps_unboxed;
-        rt_bg_worker_us = 0;
-        atomic_store_explicit(&rt_bg_state, BG_DONE, memory_order_relaxed);
-        return;
-    }
-    jit_worker_lock();
-    atomic_store_explicit(&rt_bg_state, BG_QUEUED, memory_order_relaxed);
-    jit_worker_wake();
-    jit_worker_unlock();
+}
+
+/* OptRuntime>>bgNoteDiscard */
+static void bg_note_discard(void)
+{
+    uint64_t bucket;
+    uint64_t i;
+    bucket = (rt_bg_key >> 32) & 0xFFFF;
+    i = bucket >> 3;
+    rt_bg_sync_only[i] = (uint8_t)(rt_bg_sync_only[i] | (1LL << (bucket & 7)));
+    rt_stat_bg_discarded = rt_stat_bg_discarded + 1;
+    rt_bg_test_outcome = 4;
 }
 
 /* OptRuntime>>bgPoll */
 static void bg_poll(void)
 {
-    bool ok;
-    uint64_t key;
-    int32_t i;
-    int64_t n;
-    bool r_bg_valid;
-    jit_method *h;
-    jit_method *o;
-    uint64_t key_2;
-    int32_t i_2;
-    int64_t n_2;
-    uint64_t key_3;
-    int32_t i_3;
-    int64_t n_3;
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_DONE)) {
-        return;
-    }
-    if (rt_bg_hold) {
+    bool ready;
+    if (rt_bg_test_hold) {
         return;
     }
     jit_worker_lock();
-    ok = rt_bg_ok;
-    rt_stat_bg_us = rt_stat_bg_us + rt_bg_worker_us;
+    ready = rt_bg_state == 2;
     jit_worker_unlock();
-    if (rt_bg_flushed) {
-        rt_stat_bg_discarded = rt_stat_bg_discarded + 1;
-        atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
-        return;
+    if (ready) {
+        bg_complete();
     }
-    if (!ok) {
-        if (getenv("SAMALTAK_OPT_BG_TRACE") != NULL) {
-            fprintf(stderr, "opt bg: back end failed (block %d, loop %d, unboxed %d)\n", rt_bg_start, rt_bg_osr, rt_bg_unboxed ? 1 : 0);
-        }
-        if (rt_bg_unboxed) {
-            rt_bg_redo_key = rt_bg_key;
-        } else {
-            rt_stat_opt_failed = rt_stat_opt_failed + 1;
-            key = rt_bg_key | 9223372036854775808ULL;
-            i = (int32_t)((key ^ (key >> 29)) & 8191);
-            n = 0;
-            while (rt_failed[i] != 0) {
-                n = n + 1;
-                if (n >= 4096) {
-                    goto exit_note_failed_key;
-                }
-                i = (i + 1) & 8191;
-            }
-            rt_failed[i] = key;
-        exit_note_failed_key:;
-        }
-        atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
-        return;
-    }
-    if (rt_bg_stale) {
-        if (rt_bg_gc_stale) {
-            rt_bg_redo_key = rt_bg_key;
-        }
-        rt_stat_bg_discarded = rt_stat_bg_discarded + 1;
-        atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
-        return;
-    }
-    if (!({
-    h = jit_runtime_lookup(rt_bg_method);
-    if ((h == NULL) || ((h != rt_bg_lower) || (!((h != NULL) && ((h->flags & JM_FAILED) == 0))))) {
-        r_bg_valid = false;
-        goto exit_bg_valid;
-    }
-    if ((rt_bg_start == 0) && (rt_bg_osr == 0)) {
-        r_bg_valid = h->opt == 0;
-        goto exit_bg_valid;
-    }
-    if (rt_unit_count >= 6144) {
-        r_bg_valid = false;
-        goto exit_bg_valid;
-    }
-    r_bg_valid = unit_of(rt_bg_method, rt_bg_start, rt_bg_osr) == rt_bg_prev;
-exit_bg_valid:;
-    r_bg_valid; })) {
-        rt_stat_bg_discarded = rt_stat_bg_discarded + 1;
-        atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
-        return;
-    }
-    if (getenv("SAMALTAK_OPT_BG_TRACE") != NULL) {
-        fprintf(stderr, "opt bg: install (block %d, loop %d, %d nodes, %d us) ", rt_bg_start, rt_bg_osr, opt_node_count, (long long)(int64_t)rt_bg_worker_us);
-        print_activation(rt_bg_method, nil_oop, nil_oop, stderr);
-    }
-    rt_unit_signature = rt_bg_signature;
-    rt_bg_installing = true;
-    if ((rt_bg_start == 0) && (rt_bg_osr == 0)) {
-        o = optimize(rt_bg_method, rt_bg_lower);
-        if (o == NULL) {
-            key_2 = rt_bg_key | 9223372036854775808ULL;
-            i_2 = (int32_t)((key_2 ^ (key_2 >> 29)) & 8191);
-            n_2 = 0;
-            while (rt_failed[i_2] != 0) {
-                n_2 = n_2 + 1;
-                if (n_2 >= 4096) {
-                    goto exit_note_failed_key_2;
-                }
-                i_2 = (i_2 + 1) & 8191;
-            }
-            rt_failed[i_2] = key_2;
-        exit_note_failed_key_2:;
-        }
-    } else {
-        o = optimize_unit(rt_bg_method, rt_bg_start, rt_bg_osr, rt_bg_depth, rt_bg_lower, rt_bg_prev);
-        if (o == NULL) {
-            key_3 = rt_bg_key | 9223372036854775808ULL;
-            i_3 = (int32_t)((key_3 ^ (key_3 >> 29)) & 8191);
-            n_3 = 0;
-            while (rt_failed[i_3] != 0) {
-                n_3 = n_3 + 1;
-                if (n_3 >= 4096) {
-                    goto exit_note_failed_key_3;
-                }
-                i_3 = (i_3 + 1) & 8191;
-            }
-            rt_failed[i_3] = key_3;
-        exit_note_failed_key_3:;
-        }
-    }
-    rt_bg_installing = false;
-    rt_unit_signature = 0;
-    if ((getenv("SAMALTAK_OPT_BG_TRACE") != NULL) && ((o == NULL) || (!((o != NULL) && ((o->flags & JM_FAILED) == 0))))) {
-        fputs("opt bg: install failed\n", stderr);
-    }
-    atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
 }
 
 /* OptRuntime>>bgQuiesce */
 void bg_quiesce(void)
 {
-    if (!(rt_bg_thread == 1)) {
+    if (!rt_bg_owned) {
         return;
     }
-    if (atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE) {
-        return;
+    bg_wait();
+    bg_discard();
+}
+
+/* OptRuntime>>bgRequest:lower: */
+static bool bg_request(oop m, jit_method *h)
+{
+    bool r_bg_start;
+    uint32_t r_hash_of;
+    uint32_t h_2;
+    uint64_t key;
+    bool r_bg_sync_only;
+    uint64_t bucket;
+    uint8_t bits;
+    int32_t count;
+    int32_t n;
+    uint32_t r_hash_of_2;
+    uint32_t h_3;
+    bool ok;
+    uint32_t r_hash_of_3;
+    uint32_t h_4;
+    uint64_t key_2;
+    int32_t i;
+    int64_t n_2;
+    uint32_t r_hash_of_4;
+    uint32_t h_5;
+    uint64_t key_3;
+    int32_t i_2;
+    int64_t n_3;
+    int32_t n_4;
+    uint32_t r_hash_of_5;
+    uint32_t h_6;
+    if (flush_pending || ((jit_flags & JIT_FLAG_NOTES) != 0)) {
+        return false;
     }
+    if ((h->bytecodes < 48) && ((!rt_bg_test_mode) && (rt_bg_test_key == 0))) {
+        return false;
+    }
+    if (!({
+    if (!rt_bg_tried) {
+        rt_bg_tried = true;
+        if ((getenv("SAMALTAK_OPT_TRACE") == NULL) && ((getenv("SAMALTAK_OPT_SENDS") == NULL) && ((getenv("SAMALTAK_OPT_LIMIT") == NULL) && ((!((jit_flags & JIT_FLAG_NOTES) != 0)) && jit_worker_start(bg_run))))) {
+            rt_bg_started = true;
+            rt_bg_test_mode = getenv("SAMALTAK_OPT_BG_TEST") != NULL;
+        }
+    }
+    r_bg_start = rt_bg_started;
+    r_bg_start; })) {
+        return false;
+    }
+    key = ((((uint64_t)({
+    h_2 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of = h_2 != 0 ? h_2 : assign_hash_of(m);
+    r_hash_of; })) ^ 0ULL) << 32) | 0ULL | 0ULL;
+    if (rt_bg_test_mode) {
+        if (key != rt_bg_test_key) {
+            return true;
+        }
+    }
+    if (({
+    bucket = (key >> 32) & 0xFFFF;
+    bits = rt_bg_sync_only[bucket >> 3];
+    r_bg_sync_only = (bits & (1LL << (bucket & 7))) != 0;
+    r_bg_sync_only; })) {
+        return false;
+    }
+    count = initial_count(m);
+    if (rt_bg_owned) {
+        n = count < 64 ? count : 64;
+        opt_counts[({
+    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_2 = h_3 != 0 ? h_3 : assign_hash_of(m);
+    r_hash_of_2; }) & 65535] = n;
+        return true;
+    }
+    pause_charging();
+    ob_frame = (frame *)NULL;
+    ob_foreign = false;
+    ok = build(m, 0, -1, 0, false);
+    if (ok && (!has_bound_foreign_call())) {
+        snapshot_pass_inputs_unbox(true);
+    }
+    resume_charging();
+    if (!ok) {
+        rt_stat_opt_failed = rt_stat_opt_failed + 1;
+        key_2 = ((((uint64_t)({
+    h_4 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_3 = h_4 != 0 ? h_4 : assign_hash_of(m);
+    r_hash_of_3; })) ^ 0ULL) << 32) | 0ULL | 0ULL | 9223372036854775808ULL;
+        i = (int32_t)((key_2 ^ (key_2 >> 29)) & 8191);
+        n_2 = 0;
+        while (rt_failed[i] != 0) {
+            n_2 = n_2 + 1;
+            if (n_2 >= 4096) {
+                goto exit_note_failed;
+            }
+            i = (i + 1) & 8191;
+        }
+        rt_failed[i] = key_2;
+    exit_note_failed:;
+        return true;
+    }
+    if (has_bound_foreign_call()) {
+        rt_bg_prepared = true;
+        ok = optimize(m, h) != NULL;
+        rt_bg_prepared = false;
+        if (!ok) {
+            key_3 = ((((uint64_t)({
+    h_5 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_4 = h_5 != 0 ? h_5 : assign_hash_of(m);
+    r_hash_of_4; })) ^ 0ULL) << 32) | 0ULL | 0ULL | 9223372036854775808ULL;
+            i_2 = (int32_t)((key_3 ^ (key_3 >> 29)) & 8191);
+            n_3 = 0;
+            while (rt_failed[i_2] != 0) {
+                n_3 = n_3 + 1;
+                if (n_3 >= 4096) {
+                    goto exit_note_failed_2;
+                }
+                i_2 = (i_2 + 1) & 8191;
+            }
+            rt_failed[i_2] = key_3;
+        exit_note_failed_2:;
+        }
+        return true;
+    }
+    rt_bg_method = m;
+    rt_bg_lower = h;
+    rt_bg_stamp = rt_stamp;
+    rt_bg_key = key;
+    rt_bg_entry = ob_entry_block;
+    rt_bg_params = ob_param_slots;
+    rt_bg_valid = ob_valid_slots;
+    rt_bg_owned = true;
+    rt_bg_stale = false;
+    rt_bg_test_outcome = 0;
+    rt_bg_test_hold = rt_bg_test_mode;
+    snapshot_mode = true;
+    n_4 = count < 64 ? count : 64;
+    opt_counts[({
+    h_6 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_5 = h_6 != 0 ? h_6 : assign_hash_of(m);
+    r_hash_of_5; }) & 65535] = n_4;
     jit_worker_lock();
-    while (atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_QUEUED) {
-        jit_worker_wait();
-    }
+    rt_bg_state = 1;
+    rt_stat_bg_queued = rt_stat_bg_queued + 1;
+    jit_worker_wake();
     jit_worker_unlock();
-    rt_stat_bg_discarded = rt_stat_bg_discarded + 1;
-    atomic_store_explicit(&rt_bg_state, BG_IDLE, memory_order_relaxed);
+    return true;
+}
+
+/* OptRuntime>>bgReset */
+static void bg_reset(void)
+{
+    rt_bg_owned = false;
+    rt_bg_method = 0;
+    rt_bg_lower = (jit_method *)NULL;
+    snapshot_mode = false;
+    jit_worker_lock();
+    rt_bg_state = 0;
+    jit_worker_unlock();
 }
 
 /* OptRuntime>>bgRun: */
 static void *bg_run(void *unused)
 {
-    int64_t t0;
     bool ok;
+    jit_worker_lock();
     for (;;) {
-        jit_worker_lock();
-        while (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_QUEUED)) {
+        while ((rt_bg_state != 1) && (!rt_bg_stop)) {
             jit_worker_wait();
         }
+        if (rt_bg_stop) {
+            jit_worker_unlock();
+            return NULL;
+        }
         jit_worker_unlock();
-        t0 = now_us();
-        ok = back_end(false);
+        cleanup(rt_bg_entry);
+        ok = (!opt_full) && opt_regalloc_allocate(rt_bg_params, rt_bg_valid);
         jit_worker_lock();
         rt_bg_ok = ok;
-        rt_bg_unboxed = ps_unboxed;
-        rt_bg_worker_us = (uint64_t)(now_us() - t0);
-        atomic_store_explicit(&rt_bg_state, BG_DONE, memory_order_relaxed);
+        rt_bg_state = 2;
         jit_worker_wake();
-        jit_worker_unlock();
     }
     return NULL;
+}
+
+/* OptRuntime>>bgShutdown */
+void bg_shutdown(void)
+{
+    if (!rt_bg_started) {
+        return;
+    }
+    bg_quiesce();
+    jit_worker_lock();
+    rt_bg_stop = true;
+    jit_worker_wake();
+    jit_worker_unlock();
+    jit_worker_join();
+    rt_bg_started = false;
+}
+
+/* OptRuntime>>bgTest:method: */
+int opt_runtime_bg_test(int32_t cmd, oop m)
+{
+    jit_method *h_2;
+    void *r_opt_of;
+    jit_method *o;
+    void *h;
+    uint32_t r_hash_of;
+    uint32_t h_3;
+    uint32_t r_hash_of_2;
+    uint32_t h_4;
+    if (getenv("SAMALTAK_OPT_BG_TEST") == NULL) {
+        return -3;
+    }
+    if (cmd == 4) {
+        h_2 = jit_runtime_lookup(m);
+        h = ({
+    if (h_2 == NULL) {
+        r_opt_of = NULL;
+        goto exit_opt_of;
+    }
+    if (h_2->opt == 0) {
+        r_opt_of = NULL;
+        goto exit_opt_of;
+    }
+    o = (jit_method *)h_2->opt;
+    if (!((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((o->flags & 2) == 0))) {
+        r_opt_of = NULL;
+        goto exit_opt_of;
+    }
+    r_opt_of = o;
+exit_opt_of:;
+    r_opt_of; });
+        return h == NULL ? 0 : 1;
+    }
+    if ((jit_mode != JIT_OPT) || (!((jit_flags & JIT_FLAG_BG) != 0))) {
+        return -2;
+    }
+    if (cmd == 0) {
+        bg_quiesce();
+        rt_bg_test_key = ((((uint64_t)({
+    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of = h_3 != 0 ? h_3 : assign_hash_of(m);
+    r_hash_of; })) ^ 0ULL) << 32) | 0ULL | 0ULL;
+        rt_bg_test_outcome = 0;
+        return 0;
+    }
+    if (rt_bg_tried && (!rt_bg_started)) {
+        return -1;
+    }
+    if (!rt_bg_owned) {
+        return rt_bg_test_outcome;
+    }
+    if (!((((((uint64_t)({
+    h_4 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_2 = h_4 != 0 ? h_4 : assign_hash_of(m);
+    r_hash_of_2; })) ^ 0ULL) << 32) | 0ULL | 0ULL) == rt_bg_key)) {
+        return -3;
+    }
+    if (cmd == 1) {
+        return 1;
+    }
+    if (cmd == 5) {
+        rt_bg_test_hold = false;
+        return 1;
+    }
+    bg_wait();
+    if (cmd == 2) {
+        return 2;
+    }
+    bg_complete();
+    return rt_bg_test_outcome;
+}
+
+/* OptRuntime>>bgWait */
+static void bg_wait(void)
+{
+    jit_worker_lock();
+    while (rt_bg_state == 1) {
+        jit_worker_wait();
+    }
+    jit_worker_unlock();
 }
 
 /* OptRuntime>>blockCodeFor:start: */
@@ -598,9 +550,14 @@ bool opt_runtime_compile(oop m)
 {
     bool ok;
     bool trace;
-    bool r_over_limit;
     char *limit;
-    if (rt_bg_installing) {
+    bool b;
+    bool r_allocate_built_ir_trace;
+    bool r_allocate_built_ir_trace_2;
+    bool r_allocate_built_ir_trace_3;
+    if (rt_bg_emit) {
+        rt_trace = false;
+        rt_trace_sends = false;
         ok = opt_codegen_generate(m, 0);
         analyze(m);
         if (!ok) {
@@ -608,24 +565,46 @@ bool opt_runtime_compile(oop m)
         }
         return ok;
     }
+    if (rt_bg_owned) {
+        bg_quiesce();
+    }
     trace = getenv("SAMALTAK_OPT_TRACE") != NULL;
     rt_trace = trace;
     rt_trace_sends = getenv("SAMALTAK_OPT_SENDS") != NULL;
-    if (({
     limit = getenv("SAMALTAK_OPT_LIMIT");
-    r_over_limit = (limit != NULL) && (rt_stat_opt_compiled >= (uint64_t)atol(limit));
-    r_over_limit; })) {
+    if ((limit != NULL) && (rt_stat_opt_compiled >= (uint64_t)atol(limit))) {
         return false;
     }
     if (trace) {
         fprintf(stderr, "opt: (block %d, loop %d) ", rt_unit_start, rt_unit_osr);
         print_activation(m, nil_oop, nil_oop, stderr);
     }
+    ob_frame = rt_unit_frame;
+    b = rt_unit_signature != 0;
+    ob_foreign = b;
     ps_unbox_off = false;
-    ok = front_end(m) && back_end(trace);
+    ok = rt_bg_prepared ? ({
+    cleanup(ob_entry_block);
+    if (trace) {
+        print();
+    }
+    r_allocate_built_ir_trace = (!opt_full) && opt_regalloc_allocate(ob_param_slots, ob_valid_slots);
+    r_allocate_built_ir_trace; }) : build(m, rt_unit_start, (rt_unit_osr & 0xFFFF) - 1, rt_unit_depth, (rt_unit_osr & 0x10000) != 0) && ({
+    cleanup(ob_entry_block);
+    if (trace) {
+        print();
+    }
+    r_allocate_built_ir_trace_2 = (!opt_full) && opt_regalloc_allocate(ob_param_slots, ob_valid_slots);
+    r_allocate_built_ir_trace_2; });
     if ((!ok) && ps_unboxed) {
         ps_unbox_off = true;
-        ok = front_end(m) && back_end(trace);
+        ok = build(m, rt_unit_start, (rt_unit_osr & 0xFFFF) - 1, rt_unit_depth, (rt_unit_osr & 0x10000) != 0) && ({
+    cleanup(ob_entry_block);
+    if (trace) {
+        print();
+    }
+    r_allocate_built_ir_trace_3 = (!opt_full) && opt_regalloc_allocate(ob_param_slots, ob_valid_slots);
+    r_allocate_built_ir_trace_3; });
         ps_unbox_off = false;
     }
     ok = ok && ({
@@ -728,6 +707,10 @@ static void decode(jit_method *h, int64_t k, frame *f, uint64_t *regs, int mode)
     oop *base;
     oop v_27;
     oop m;
+    uint64_t r_bytecodes_of;
+    uint64_t b_9;
+    uint64_t r_follow;
+    uint64_t p_2;
     uint64_t o;
     uint8_t *bcs;
     uint8_t op;
@@ -1149,7 +1132,19 @@ exit_value_3:;
     }
     if (mode == 1) {
         m = rt_act_method[nacts - 1];
-        o = *(uint64_t *)(m + 16 + 24);
+        o = ({
+    b_9 = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_9 = ({
+    p_2 = b_9;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p_2;
+    r_follow; });
+    }
+    r_bytecodes_of = b_9;
+    r_bytecodes_of; });
         bcs = (uint8_t *)(o + 16);
         op = bcs[send_pc];
         if (!(((op >= 0x97) && (op < 0xA0)) || ((op >= 0xF0) && (op < 0xFC)))) {
@@ -1191,10 +1186,22 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
     frame *g_2;
     oop m;
     int32_t d;
+    oop o;
+    oop r_followed;
+    oop r_follow;
+    oop p;
     int32_t s;
     oop cl;
-    uint64_t o;
+    uint64_t r_bytecodes_of;
+    uint64_t b;
+    uint64_t r_follow_2;
+    uint64_t p_2;
     uint64_t o_2;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow_3;
+    uint64_t p_3;
+    uint64_t o_3;
     int32_t n;
     uint64_t n_2;
     int64_t i_2;
@@ -1205,10 +1212,22 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
     frame *g_3;
     oop m_2;
     int32_t d_2;
+    oop o_4;
+    oop r_followed_2;
+    oop r_follow_4;
+    oop p_4;
     int32_t s_2;
     oop cl_2;
-    uint64_t o_3;
-    uint64_t o_4;
+    uint64_t r_bytecodes_of_2;
+    uint64_t b_2;
+    uint64_t r_follow_5;
+    uint64_t p_5;
+    uint64_t o_5;
+    uint64_t r_literals_of_2;
+    uint64_t l_2;
+    uint64_t r_follow_6;
+    uint64_t p_6;
+    uint64_t o_6;
     int32_t n_3;
     uint64_t n_4;
     oop *fp0_3;
@@ -1217,10 +1236,22 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
     frame *g_4;
     oop m_3;
     int32_t d_3;
+    oop o_7;
+    oop r_followed_3;
+    oop r_follow_7;
+    oop p_7;
     int32_t s_3;
     oop cl_3;
-    uint64_t o_5;
-    uint64_t o_6;
+    uint64_t r_bytecodes_of_3;
+    uint64_t b_3;
+    uint64_t r_follow_8;
+    uint64_t p_8;
+    uint64_t o_8;
+    uint64_t r_literals_of_3;
+    uint64_t l_3;
+    uint64_t r_follow_9;
+    uint64_t p_9;
+    uint64_t o_9;
     int32_t n_5;
     uint64_t n_6;
     int32_t j_2;
@@ -1232,10 +1263,22 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
     frame *g_5;
     oop m_4;
     int32_t d_4;
+    oop o_10;
+    oop r_followed_4;
+    oop r_follow_10;
+    oop p_10;
     int32_t s_4;
     oop cl_4;
-    uint64_t o_7;
-    uint64_t o_8;
+    uint64_t r_bytecodes_of_4;
+    uint64_t b_4;
+    uint64_t r_follow_11;
+    uint64_t p_11;
+    uint64_t o_11;
+    uint64_t r_literals_of_4;
+    uint64_t l_4;
+    uint64_t r_follow_12;
+    uint64_t p_12;
+    uint64_t o_12;
     int32_t n_7;
     uint64_t n_8;
     h = (jit_method *)f->code;
@@ -1257,7 +1300,21 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
         if (i > 0) {
             fp = fp + rt_act_depth[i - 1] + 1;
         }
-        fp[-1] = rt_deopt_vals[rt_act_rcv[i]];
+        o = rt_deopt_vals[rt_act_rcv[i]];
+        fp[-1] = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed = o;
+        goto exit_followed;
+    }
+    r_followed = ({
+    p = o;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+exit_followed:;
+    r_followed; });
         for (s = 0; s <= d - 1; s++) {
             fp[s] = rt_deopt_vals[rt_act_vals[i] + s];
         }
@@ -1269,11 +1326,35 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
         g_2->closure = cl;
         g_2->code = jit_runtime_block_code_for(m);
         g_2->fp = fp;
-        o = *(uint64_t *)(m + 16 + 24);
-        g_2->ip = (uint8_t *)(o + 16) + rt_act_pc[i];
+        o_2 = ({
+    b = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b = ({
+    p_2 = b;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_bytecodes_of = b;
+    r_bytecodes_of; });
+        g_2->ip = (uint8_t *)(o_2 + 16) + rt_act_pc[i];
         g_2->pc = rt_act_pc[i];
-        o_2 = *(uint64_t *)(m + 16 + 16);
-        g_2->lits = (oop *)(o_2 + 16);
+        o_3 = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p_3 = l;
+    while (((p_3 & 7) == 0) && (((*(uint64_t *)(p_3 + 8)) & FWD_TAG) != 0)) {
+        p_3 = (*(uint64_t *)(p_3 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_3;
+    r_follow_3; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+        g_2->lits = (oop *)(o_3 + 16);
         g_2->sp = d;
     }
     rt_written = rt_act_count;
@@ -1305,7 +1386,21 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
             if (i_3 > 0) {
                 fp_2 = fp_2 + rt_act_depth[i_3 - 1] + 1;
             }
-            fp_2[-1] = rt_deopt_vals[rt_act_rcv[i_3]];
+            o_4 = rt_deopt_vals[rt_act_rcv[i_3]];
+            fp_2[-1] = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_2 = o_4;
+        goto exit_followed_2;
+    }
+    r_followed_2 = ({
+    p_4 = o_4;
+    while (((p_4 & 7) == 0) && (((*(uint64_t *)(p_4 + 8)) & FWD_TAG) != 0)) {
+        p_4 = (*(uint64_t *)(p_4 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_4 = p_4;
+    r_follow_4; });
+exit_followed_2:;
+    r_followed_2; });
             for (s_2 = 0; s_2 <= d_2 - 1; s_2++) {
                 fp_2[s_2] = rt_deopt_vals[rt_act_vals[i_3] + s_2];
             }
@@ -1317,11 +1412,35 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
             g_3->closure = cl_2;
             g_3->code = jit_runtime_block_code_for(m_2);
             g_3->fp = fp_2;
-            o_3 = *(uint64_t *)(m_2 + 16 + 24);
-            g_3->ip = (uint8_t *)(o_3 + 16) + rt_act_pc[i_3];
+            o_5 = ({
+    b_2 = *(uint64_t *)(m_2 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_2 = ({
+    p_5 = b_2;
+    while (((p_5 & 7) == 0) && (((*(uint64_t *)(p_5 + 8)) & FWD_TAG) != 0)) {
+        p_5 = (*(uint64_t *)(p_5 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_5 = p_5;
+    r_follow_5; });
+    }
+    r_bytecodes_of_2 = b_2;
+    r_bytecodes_of_2; });
+            g_3->ip = (uint8_t *)(o_5 + 16) + rt_act_pc[i_3];
             g_3->pc = rt_act_pc[i_3];
-            o_4 = *(uint64_t *)(m_2 + 16 + 16);
-            g_3->lits = (oop *)(o_4 + 16);
+            o_6 = ({
+    l_2 = *(uint64_t *)(m_2 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_2 = ({
+    p_6 = l_2;
+    while (((p_6 & 7) == 0) && (((*(uint64_t *)(p_6 + 8)) & FWD_TAG) != 0)) {
+        p_6 = (*(uint64_t *)(p_6 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_6 = p_6;
+    r_follow_6; });
+    }
+    r_literals_of_2 = l_2;
+    r_literals_of_2; });
+            g_3->lits = (oop *)(o_6 + 16);
             g_3->sp = d_2;
         }
         rt_written = rt_act_count;
@@ -1340,7 +1459,21 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
             if (i_4 > 0) {
                 fp_3 = fp_3 + rt_act_depth[i_4 - 1] + 1;
             }
-            fp_3[-1] = rt_deopt_vals[rt_act_rcv[i_4]];
+            o_7 = rt_deopt_vals[rt_act_rcv[i_4]];
+            fp_3[-1] = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_3 = o_7;
+        goto exit_followed_3;
+    }
+    r_followed_3 = ({
+    p_7 = o_7;
+    while (((p_7 & 7) == 0) && (((*(uint64_t *)(p_7 + 8)) & FWD_TAG) != 0)) {
+        p_7 = (*(uint64_t *)(p_7 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_7 = p_7;
+    r_follow_7; });
+exit_followed_3:;
+    r_followed_3; });
             for (s_3 = 0; s_3 <= d_3 - 1; s_3++) {
                 fp_3[s_3] = rt_deopt_vals[rt_act_vals[i_4] + s_3];
             }
@@ -1352,11 +1485,35 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
             g_4->closure = cl_3;
             g_4->code = jit_runtime_block_code_for(m_3);
             g_4->fp = fp_3;
-            o_5 = *(uint64_t *)(m_3 + 16 + 24);
-            g_4->ip = (uint8_t *)(o_5 + 16) + rt_act_pc[i_4];
+            o_8 = ({
+    b_3 = *(uint64_t *)(m_3 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_3 = ({
+    p_8 = b_3;
+    while (((p_8 & 7) == 0) && (((*(uint64_t *)(p_8 + 8)) & FWD_TAG) != 0)) {
+        p_8 = (*(uint64_t *)(p_8 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_8 = p_8;
+    r_follow_8; });
+    }
+    r_bytecodes_of_3 = b_3;
+    r_bytecodes_of_3; });
+            g_4->ip = (uint8_t *)(o_8 + 16) + rt_act_pc[i_4];
             g_4->pc = rt_act_pc[i_4];
-            o_6 = *(uint64_t *)(m_3 + 16 + 16);
-            g_4->lits = (oop *)(o_6 + 16);
+            o_9 = ({
+    l_3 = *(uint64_t *)(m_3 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_3 = ({
+    p_9 = l_3;
+    while (((p_9 & 7) == 0) && (((*(uint64_t *)(p_9 + 8)) & FWD_TAG) != 0)) {
+        p_9 = (*(uint64_t *)(p_9 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_9 = p_9;
+    r_follow_9; });
+    }
+    r_literals_of_3 = l_3;
+    r_literals_of_3; });
+            g_4->lits = (oop *)(o_9 + 16);
             g_4->sp = d_3;
         }
         rt_written = rt_act_count;
@@ -1380,7 +1537,21 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
                 if (i_5 > 0) {
                     fp_4 = fp_4 + rt_act_depth[i_5 - 1] + 1;
                 }
-                fp_4[-1] = rt_deopt_vals[rt_act_rcv[i_5]];
+                o_10 = rt_deopt_vals[rt_act_rcv[i_5]];
+                fp_4[-1] = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_4 = o_10;
+        goto exit_followed_4;
+    }
+    r_followed_4 = ({
+    p_10 = o_10;
+    while (((p_10 & 7) == 0) && (((*(uint64_t *)(p_10 + 8)) & FWD_TAG) != 0)) {
+        p_10 = (*(uint64_t *)(p_10 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_10 = p_10;
+    r_follow_10; });
+exit_followed_4:;
+    r_followed_4; });
                 for (s_4 = 0; s_4 <= d_4 - 1; s_4++) {
                     fp_4[s_4] = rt_deopt_vals[rt_act_vals[i_5] + s_4];
                 }
@@ -1392,11 +1563,35 @@ static uint64_t deopt_frame(frame *f, int64_t k, uint64_t *regs, int mode)
                 g_5->closure = cl_4;
                 g_5->code = jit_runtime_block_code_for(m_4);
                 g_5->fp = fp_4;
-                o_7 = *(uint64_t *)(m_4 + 16 + 24);
-                g_5->ip = (uint8_t *)(o_7 + 16) + rt_act_pc[i_5];
+                o_11 = ({
+    b_4 = *(uint64_t *)(m_4 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_4 = ({
+    p_11 = b_4;
+    while (((p_11 & 7) == 0) && (((*(uint64_t *)(p_11 + 8)) & FWD_TAG) != 0)) {
+        p_11 = (*(uint64_t *)(p_11 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_11 = p_11;
+    r_follow_11; });
+    }
+    r_bytecodes_of_4 = b_4;
+    r_bytecodes_of_4; });
+                g_5->ip = (uint8_t *)(o_11 + 16) + rt_act_pc[i_5];
                 g_5->pc = rt_act_pc[i_5];
-                o_8 = *(uint64_t *)(m_4 + 16 + 16);
-                g_5->lits = (oop *)(o_8 + 16);
+                o_12 = ({
+    l_4 = *(uint64_t *)(m_4 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_4 = ({
+    p_12 = l_4;
+    while (((p_12 & 7) == 0) && (((*(uint64_t *)(p_12 + 8)) & FWD_TAG) != 0)) {
+        p_12 = (*(uint64_t *)(p_12 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_12 = p_12;
+    r_follow_12; });
+    }
+    r_literals_of_4 = l_4;
+    r_literals_of_4; });
+                g_5->lits = (oop *)(o_12 + 16);
                 g_5->sp = d_4;
             }
             rt_written = rt_act_count;
@@ -1446,6 +1641,10 @@ uint64_t deopt_guard(frame *f, int64_t k)
     int64_t n;
     int i_2;
     int64_t sig_2;
+    oop o;
+    oop r_followed;
+    oop r_follow;
+    oop p;
     oop r_2;
     int64_t r_signature_at_2;
     feedback_site *s_2;
@@ -1454,13 +1653,16 @@ uint64_t deopt_guard(frame *f, int64_t k)
     bool met;
     uint64_t r;
     oop m_3;
-    uint64_t o;
+    uint64_t r_bytecodes_of;
+    uint64_t b_3;
+    uint64_t r_follow_2;
+    uint64_t p_2;
+    uint64_t o_2;
     oop m_4;
     int32_t s_3;
     int32_t t;
     uint32_t r_hash_of;
     uint32_t h_2;
-    uint64_t k_3;
     uint64_t key;
     int32_t i_4;
     int64_t n_3;
@@ -1473,8 +1675,12 @@ uint64_t deopt_guard(frame *f, int64_t k)
     int32_t pc_3;
     int64_t r_operand_flags_at;
     frame *g;
-    uint64_t o_2;
-    uint8_t *p;
+    uint64_t r_bytecodes_of_2;
+    uint64_t b_4;
+    uint64_t r_follow_3;
+    uint64_t p_4;
+    uint64_t o_3;
+    uint8_t *p_3;
     uint8_t op;
     int r_pushes_of;
     uint8_t op_2;
@@ -1495,18 +1701,34 @@ uint64_t deopt_guard(frame *f, int64_t k)
     int64_t n_5;
     int i_7;
     int64_t sig;
-    uint64_t o_3;
-    uint8_t *p_2;
+    uint64_t r_bytecodes_of_3;
+    uint64_t b_5;
+    uint64_t r_follow_4;
+    uint64_t p_6;
+    uint64_t o_4;
+    uint8_t *p_5;
     frame *g_2;
     int r_pushes_of_2;
     uint8_t op_3;
     int32_t r_send_argc_of;
     uint8_t op_4;
+    int k_3;
     int k_4;
-    int k_5;
     int64_t i_8;
+    oop o_5;
+    oop r_followed_2;
+    oop r_follow_5;
+    oop p_7;
     oop r_3;
+    oop o_6;
+    oop r_followed_3;
+    oop r_follow_6;
+    oop p_8;
     oop r_4;
+    oop o_7;
+    oop r_followed_4;
+    oop r_follow_7;
+    oop p_9;
     oop r_5;
     int64_t r_signature_at_4;
     feedback_site *s_5;
@@ -1644,7 +1866,21 @@ exit_value:;
     r_signature_at = (int64_t)s->flags + (n << 32);
 exit_signature_at:;
     r_signature_at; });
-    r_2 = rt_deopt_vals[k_2];
+    o = rt_deopt_vals[k_2];
+    r_2 = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed = o;
+        goto exit_followed;
+    }
+    r_followed = ({
+    p = o;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+exit_followed:;
+    r_followed; });
     note_send(m_2, pc_2, (r_2 & 7) != 0 ? tag_class[r_2 & 7] : *(uint64_t *)(r_2 + 8));
     r_note_hoisted = (({
     s_2 = site_at(m_2, pc_2);
@@ -1664,28 +1900,39 @@ exit_signature_at_2:;
     r_note_hoisted; });
     r = deopt_frame(f, k, state_block->dump, 0);
     m_3 = rt_act_method[rt_act_count - 1];
-    o = *(uint64_t *)(m_3 + 16 + 24);
-    if (((uint8_t *)(o + 16))[rt_act_pc[rt_act_count - 1]] == 0x7C) {
+    o_2 = ({
+    b_3 = *(uint64_t *)(m_3 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_3 = ({
+    p_2 = b_3;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_bytecodes_of = b_3;
+    r_bytecodes_of; });
+    if (((uint8_t *)(o_2 + 16))[rt_act_pc[rt_act_count - 1]] == 0x7C) {
         if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0)) {
             m_4 = h->method;
             s_3 = (int32_t)h->block_start;
             t = (int32_t)h->osr_pc;
-            k_3 = ((((uint64_t)({
+            key = ((((uint64_t)({
     h_2 = (uint32_t)(((*(uint64_t *)m_4) >> H_HASH_SHIFT) & H_HASH_MASK);
     r_hash_of = h_2 != 0 ? h_2 : assign_hash_of(m_4);
-    r_hash_of; })) ^ (((uint64_t)t) >> 16)) << 32) | ((((uint64_t)s_3) & 0xFFFF) << 16) | (((uint64_t)t) & 0xFFFF);
-            key = k_3 | 9223372036854775808ULL;
+    r_hash_of; })) ^ (((uint64_t)t) >> 16)) << 32) | ((((uint64_t)s_3) & 0xFFFF) << 16) | (((uint64_t)t) & 0xFFFF) | 9223372036854775808ULL;
             i_4 = (int32_t)((key ^ (key >> 29)) & 8191);
             n_3 = 0;
             while (rt_failed[i_4] != 0) {
                 n_3 = n_3 + 1;
                 if (n_3 >= 4096) {
-                    goto exit_note_failed_key;
+                    goto exit_note_failed;
                 }
                 i_4 = (i_4 + 1) & 8191;
             }
             rt_failed[i_4] = key;
-        exit_note_failed_key:;
+        exit_note_failed:;
             if (!((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0))) {
                 goto exit_invalidate;
             }
@@ -1713,14 +1960,26 @@ exit_signature_at_2:;
         pc_3 = rt_act_pc[rt_act_count - 1];
         why = why | ((int32_t)({
     g = frames + (nframes - 1);
-    o_2 = *(uint64_t *)(m_6 + 16 + 24);
-    p = (uint8_t *)(o_2 + 16) + pc_3;
-    op = p[0];
+    o_3 = ({
+    b_4 = *(uint64_t *)(m_6 + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_4 = ({
+    p_4 = b_4;
+    while (((p_4 & 7) == 0) && (((*(uint64_t *)(p_4 + 8)) & FWD_TAG) != 0)) {
+        p_4 = (*(uint64_t *)(p_4 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_4;
+    r_follow_3; });
+    }
+    r_bytecodes_of_2 = b_4;
+    r_bytecodes_of_2; });
+    p_3 = (uint8_t *)(o_3 + 16) + pc_3;
+    op = p_3[0];
     if (({
-    op_2 = p[0];
+    op_2 = p_3[0];
     r_pushes_of = ((op_2 >= 0x97) && (op_2 <= 0x9F)) || ((op_2 >= 0xF0) && (op_2 < 0xFC)) ? 2 : 0;
     r_pushes_of; }) > 0) {
-        v_7 = g->fp[p[1]];
+        v_7 = g->fp[p_3[1]];
         fl = ({
     if (((v_7 & 7) == 4) || (((v_7 & 7) == 0) && (*(uint64_t *)(v_7 + 8) == cls_boxedfloat))) {
         r_flags_of = FB_FLOAT;
@@ -1734,7 +1993,7 @@ exit_signature_at_2:;
 exit_flags_of:;
     r_flags_of; });
         if ((op == 0x97) || ((op >= 0x9A) && (op < 0xA0))) {
-            v_8 = g->fp[p[2]];
+            v_8 = g->fp[p_3[2]];
             fl = fl | ({
     if (((v_8 & 7) == 4) || (((v_8 & 7) == 0) && (*(uint64_t *)(v_8 + 8) == cls_boxedfloat))) {
         r_flags_of_2 = FB_FLOAT;
@@ -1804,16 +2063,28 @@ exit_signature_at_3:;
             note_flags(m, pc, (uint32_t)why);
         }
         if ((why & FB_DEOPT_CLASS) != 0) {
-            o_3 = *(uint64_t *)(m + 16 + 24);
-            p_2 = (uint8_t *)(o_3 + 16) + pc;
+            o_4 = ({
+    b_5 = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_5 = ({
+    p_6 = b_5;
+    while (((p_6 & 7) == 0) && (((*(uint64_t *)(p_6 + 8)) & FWD_TAG) != 0)) {
+        p_6 = (*(uint64_t *)(p_6 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_4 = p_6;
+    r_follow_4; });
+    }
+    r_bytecodes_of_3 = b_5;
+    r_bytecodes_of_3; });
+            p_5 = (uint8_t *)(o_4 + 16) + pc;
             g_2 = frames + (nframes - 1);
             i_8 = ({
-    op_3 = p_2[0];
+    op_3 = p_5[0];
     r_pushes_of_2 = ((op_3 >= 0x97) && (op_3 <= 0x9F)) || ((op_3 >= 0xF0) && (op_3 < 0xFC)) ? 2 : 0;
-    r_pushes_of_2; }) > 0 ? (int64_t)p_2[1] : (int64_t)(g_2->sp - ({
-    op_4 = p_2[0];
+    r_pushes_of_2; }) > 0 ? (int64_t)p_5[1] : (int64_t)(g_2->sp - ({
+    op_4 = p_5[0];
     if ((op_4 == 0x8D) || (op_4 == 0x8E)) {
-        r_send_argc_of = (int32_t)p_2[2];
+        r_send_argc_of = (int32_t)p_5[2];
         goto exit_send_argc_of;
     }
     if (op_4 >= 0xC0) {
@@ -1821,8 +2092,8 @@ exit_signature_at_3:;
         goto exit_send_argc_of;
     }
     if (op_4 >= 0xA0) {
-        k_4 = op_4 - 0xA0;
-        r_send_argc_of = (k_4 == 19) || (k_4 == 20) ? 1 : special_argc[k_4];
+        k_3 = op_4 - 0xA0;
+        r_send_argc_of = (k_3 == 19) || (k_3 == 20) ? 1 : special_argc[k_3];
         goto exit_send_argc_of;
     }
     if (op_4 >= 0x9A) {
@@ -1830,20 +2101,62 @@ exit_signature_at_3:;
         goto exit_send_argc_of;
     }
     if ((op_4 >= 0x97) && (op_4 <= 0x99)) {
-        k_5 = p_2[3] - 0xA0;
-        r_send_argc_of = (k_5 == 19) || (k_5 == 20) ? 1 : special_argc[k_5];
+        k_4 = p_5[3] - 0xA0;
+        r_send_argc_of = (k_4 == 19) || (k_4 == 20) ? 1 : special_argc[k_4];
         goto exit_send_argc_of;
     }
     r_send_argc_of = 0;
 exit_send_argc_of:;
     r_send_argc_of; }) - 1);
             if (i_8 >= 0) {
-                r_3 = g_2->fp[i_8];
+                o_5 = g_2->fp[i_8];
+                r_3 = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_2 = o_5;
+        goto exit_followed_2;
+    }
+    r_followed_2 = ({
+    p_7 = o_5;
+    while (((p_7 & 7) == 0) && (((*(uint64_t *)(p_7 + 8)) & FWD_TAG) != 0)) {
+        p_7 = (*(uint64_t *)(p_7 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_5 = p_7;
+    r_follow_5; });
+exit_followed_2:;
+    r_followed_2; });
                 note_send(m, pc, (r_3 & 7) != 0 ? tag_class[r_3 & 7] : *(uint64_t *)(r_3 + 8));
                 if (getenv("SAMALTAK_OPT_TRACE") != NULL) {
-                    r_4 = g_2->fp[i_8];
+                    o_6 = g_2->fp[i_8];
+                    r_4 = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_3 = o_6;
+        goto exit_followed_3;
+    }
+    r_followed_3 = ({
+    p_8 = o_6;
+    while (((p_8 & 7) == 0) && (((*(uint64_t *)(p_8 + 8)) & FWD_TAG) != 0)) {
+        p_8 = (*(uint64_t *)(p_8 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_6 = p_8;
+    r_follow_6; });
+exit_followed_3:;
+    r_followed_3; });
                     fprintf(stderr, "deopt receiver %lld (Array %lld): ", (unsigned long long)((r_4 & 7) != 0 ? tag_class[r_4 & 7] : *(uint64_t *)(r_4 + 8)), (unsigned long long)cls_array);
-                    r_5 = g_2->fp[i_8];
+                    o_7 = g_2->fp[i_8];
+                    r_5 = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed_4 = o_7;
+        goto exit_followed_4;
+    }
+    r_followed_4 = ({
+    p_9 = o_7;
+    while (((p_9 & 7) == 0) && (((*(uint64_t *)(p_9 + 8)) & FWD_TAG) != 0)) {
+        p_9 = (*(uint64_t *)(p_9 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_7 = p_9;
+    r_follow_7; });
+exit_followed_4:;
+    r_followed_4; });
                     print_class_name((r_5 & 7) != 0 ? tag_class[r_5 & 7] : *(uint64_t *)(r_5 + 8), stderr);
                     fputc(10, stderr);
                 }
@@ -1987,11 +2300,6 @@ static void fill_objects(void)
 /* OptRuntime>>flushed */
 void opt_runtime_flushed(void)
 {
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        rt_bg_stale = true;
-        rt_bg_flushed = true;
-    }
-    rt_bg_redo_key = 0;
     rt_opt_young_count = 0;
     rt_opt_young_overflow = false;
     rt_all_count = 0;
@@ -2034,20 +2342,6 @@ static int64_t frame_size_of(oop m, oop c)
     return fs > min ? fs : min;
 }
 
-/* OptRuntime>>frontEnd: */
-static bool front_end(oop m)
-{
-    bool b;
-    ob_frame = rt_unit_frame;
-    b = rt_unit_signature != 0;
-    ob_foreign = b;
-    if (!build(m, rt_unit_start, (rt_unit_osr & 0xFFFF) - 1, rt_unit_depth, (rt_unit_osr & 0x10000) != 0)) {
-        return false;
-    }
-    snapshot();
-    return true;
-}
-
 /* OptRuntime>>headerValid:with: */
 bool header_valid(jit_method *o, bool (*valid)(oop))
 {
@@ -2088,9 +2382,7 @@ void invalidate_all(void)
     uint32_t r_hash_of;
     uint32_t h_2;
     jit_method *h;
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        rt_bg_stale = true;
-    }
+    bg_invalidate();
     for (i = 0; i <= rt_all_count - 1; i++) {
         o = rt_all[i];
         if (!((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((o->flags & 2) == 0))) {
@@ -2115,6 +2407,104 @@ void invalidate_all(void)
     }
 }
 
+/* OptRuntime>>invalidateEmbedding: */
+void invalidate_embedding(oop o)
+{
+    int32_t i;
+    jit_method *h;
+    oop *pool;
+    bool found;
+    int64_t k;
+    oop m;
+    int32_t n;
+    uint32_t r_hash_of;
+    uint32_t h_3;
+    jit_method *h_2;
+    int32_t i_2;
+    jit_method *h_4;
+    oop *pool_2;
+    bool found_2;
+    int64_t k_2;
+    oop m_2;
+    int32_t n_2;
+    uint32_t r_hash_of_2;
+    uint32_t h_6;
+    jit_method *h_5;
+    if (((uint64_t)(o - young_lo) < young_hi - young_lo) && (!rt_opt_young_overflow)) {
+        for (i = 0; i <= rt_opt_young_count - 1; i++) {
+            h = rt_opt_young[i];
+            if (!((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0))) {
+                goto exit_invalidate;
+            }
+            pool = (oop *)(h->code_start + h->pool_offset);
+            found = false;
+            for (k = 0; k <= (int64_t)h->pool_count - 1; k++) {
+                if (pool[k] == o) {
+                    found = true;
+                }
+            }
+            if (found) {
+                if (!((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0))) {
+                    goto exit_invalidate_2;
+                }
+                rt_stat_invalidations = rt_stat_invalidations + 1;
+                if ((h->block_start == 0) && (h->osr_pc == 0)) {
+                    m = h->method;
+                    n = initial_count(h->method);
+                    opt_counts[({
+    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of = h_3 != 0 ? h_3 : assign_hash_of(m);
+    r_hash_of; }) & 65535] = n;
+                    h_2 = (jit_method *)h->lower;
+                    begin_writing();
+                    h_2->opt = 0;
+                    end_writing();
+                    code_changed(h->method);
+                }
+                jit_runtime_kill(h);
+            exit_invalidate_2:;
+            }
+        exit_invalidate:;
+        }
+    } else {
+        for (i_2 = 0; i_2 <= rt_all_count - 1; i_2++) {
+            h_4 = rt_all[i_2];
+            if (!((h_4 != NULL) && ((h_4->flags & JM_FAILED) == 0) && ((h_4->flags & 2) == 0))) {
+                goto exit_invalidate_3;
+            }
+            pool_2 = (oop *)(h_4->code_start + h_4->pool_offset);
+            found_2 = false;
+            for (k_2 = 0; k_2 <= (int64_t)h_4->pool_count - 1; k_2++) {
+                if (pool_2[k_2] == o) {
+                    found_2 = true;
+                }
+            }
+            if (found_2) {
+                if (!((h_4 != NULL) && ((h_4->flags & JM_FAILED) == 0) && ((h_4->flags & 2) == 0))) {
+                    goto exit_invalidate_4;
+                }
+                rt_stat_invalidations = rt_stat_invalidations + 1;
+                if ((h_4->block_start == 0) && (h_4->osr_pc == 0)) {
+                    m_2 = h_4->method;
+                    n_2 = initial_count(h_4->method);
+                    opt_counts[({
+    h_6 = (uint32_t)(((*(uint64_t *)m_2) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_2 = h_6 != 0 ? h_6 : assign_hash_of(m_2);
+    r_hash_of_2; }) & 65535] = n_2;
+                    h_5 = (jit_method *)h_4->lower;
+                    begin_writing();
+                    h_5->opt = 0;
+                    end_writing();
+                    code_changed(h_4->method);
+                }
+                jit_runtime_kill(h_4);
+            exit_invalidate_4:;
+            }
+        exit_invalidate_3:;
+        }
+    }
+}
+
 /* OptRuntime>>invalidateSelector: */
 void invalidate_selector(oop sel)
 {
@@ -2127,9 +2517,7 @@ void invalidate_selector(oop sel)
     uint32_t r_hash_of;
     uint32_t h_2;
     jit_method *h;
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        rt_bg_stale = true;
-    }
+    bg_invalidate();
     for (i = 0; i <= rt_all_count - 1; i++) {
         o = rt_all[i];
         for (k = 0; k <= (int64_t)o->dep_count - 1; k++) {
@@ -2170,16 +2558,32 @@ uint64_t opt_runtime_leave(frame *f, bool after)
 /* OptRuntime>>makeArray:count: */
 oop opt_runtime_make_array(frame *f, uint64_t n)
 {
-    oop o;
-    uint64_t o_2;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o;
     if ((jit_mode == JIT_BASELINE) || (jit_mode == JIT_OPT)) {
         f->method = ((jit_method *)f->code)->method;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o = f->method;
-    o_2 = *(uint64_t *)(o + 16 + 16);
-    f->lits = (oop *)(o_2 + 16);
+    m = f->method;
+    o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p = l;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+    f->lits = (oop *)(o + 16);
     return new_array((uint32_t)n, f->fp + ((int64_t)f->sp - (int64_t)n));
 }
 
@@ -2296,6 +2700,10 @@ void materialize(frame *f)
     oop *s;
     int32_t v_2;
     int32_t v_3;
+    oop o_2;
+    oop r_followed;
+    oop r_follow;
+    oop p;
     int32_t j_3;
     h = (jit_method *)f->code;
     k = f->pc - (int32_t)h->bc_size;
@@ -2398,7 +2806,21 @@ exit_frame_size_of_act:;
         s[CTX_STACKP] = (uint64_t)((((int64_t)v_3) << 1) | 1);
         s[CTX_METHOD] = rt_act_method[i_5];
         s[CTX_CLOSURE] = rt_act_closure[i_5] >= 0 ? rt_deopt_vals[rt_act_closure[i_5]] : nil_oop;
-        s[CTX_RECEIVER] = rt_deopt_vals[rt_act_rcv[i_5]];
+        o_2 = rt_deopt_vals[rt_act_rcv[i_5]];
+        s[CTX_RECEIVER] = ({
+    if (!(young_forwarders + old_forwarders != 0)) {
+        r_followed = o_2;
+        goto exit_followed;
+    }
+    r_followed = ({
+    p = o_2;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+exit_followed:;
+    r_followed; });
         for (j_3 = 0; j_3 <= rt_act_depth[i_5] - 1; j_3++) {
             s[CTX_FIXED + j_3] = rt_deopt_vals[rt_act_vals[i_5] + j_3];
         }
@@ -2532,43 +2954,58 @@ static uint64_t mix(uint64_t h0, oop c, int32_t i, int d, oop fc)
     r_mix_6; });
 }
 
+/* OptRuntime>>noteMethodAssets */
+void opt_runtime_note_method_assets(void)
+{
+    oop cm;
+    int32_t i;
+    jit_method *h;
+    int64_t k;
+    int32_t i_2;
+    oop d;
+    cm = object_memory_special(SO_COMPILEDMETHOD);
+    for (i = 0; i <= rt_all_count - 1; i++) {
+        h = rt_all[i];
+        if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0)) {
+            garbage_collector_note_method_assets(h->method);
+            for (k = 0; k <= (int64_t)h->dep_count - 1; k++) {
+                i_2 = h->deps[k];
+                d = ((oop *)(h->code_start + h->pool_offset))[i_2];
+                if (((d & 7) == 0) && (*(uint64_t *)(d + 8) == cm)) {
+                    garbage_collector_note_method_assets(d);
+                }
+            }
+        }
+    }
+}
+
 /* OptRuntime>>optimize:lower: */
 static jit_method *optimize(oop m, jit_method *h)
 {
     int64_t t0;
     jit_method *o;
-    uint32_t r_compile_stamp;
     oop o_2;
     bool young;
     int64_t i;
     oop o_3;
     oop o_4;
-    if (!rt_bg_installing) {
-        bg_quiesce();
+    if (rt_all_count >= OPT_MAX_HEADERS) {
+        bg_invalidate();
+        flush_pending = true;
+        return (jit_method *)NULL;
     }
     t0 = now_us();
     o = jit_runtime_compile(m, JIT_OPT, (jit_flags & JIT_FLAG_NOTES) != 0);
     rt_stat_opt_us = rt_stat_opt_us + (uint64_t)(now_us() - t0);
-    if (o == NULL) {
+    if ((o == NULL) || (rt_bg_emit && (!((o != NULL) && ((o->flags & JM_FAILED) == 0))))) {
         return (jit_method *)NULL;
     }
-    if (rt_all_count < OPT_MAX_HEADERS) {
-        rt_all[rt_all_count] = o;
-        rt_all_count = rt_all_count + 1;
-    } else {
-        flush_pending = true;
-    }
+    rt_all[rt_all_count] = o;
+    rt_all_count = rt_all_count + 1;
     begin_writing();
     h->opt = (uint64_t)o;
     o->lower = (uint64_t)h;
-    o->stamp = ({
-    if (rt_bg_installing) {
-        r_compile_stamp = rt_bg_stamp;
-        goto exit_compile_stamp;
-    }
-    r_compile_stamp = rt_stamp;
-exit_compile_stamp:;
-    r_compile_stamp; });
+    o->stamp = rt_bg_emit ? rt_bg_stamp : rt_stamp;
     end_writing();
     o_2 = o->method;
     young = (uint64_t)(o_2 - young_lo) < young_hi - young_lo;
@@ -2607,12 +3044,8 @@ static void optimize_block(oop m, int32_t s, jit_method *h)
     uint64_t key;
     int32_t i;
     int64_t n;
-    bool r_bg_redo;
     uint32_t r_hash_of_2;
     uint32_t h_3;
-    uint32_t r_hash_of_3;
-    uint32_t h_4;
-    uint64_t k;
     uint64_t key_2;
     int32_t i_2;
     int64_t n_2;
@@ -2637,47 +3070,23 @@ exit_failed:;
     r_failed; })))) {
         return;
     }
-    if (background() && (!({
-    if (rt_bg_redo_key == 0) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    if (!(rt_bg_redo_key == (((((uint64_t)({
-    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_2 = h_3 != 0 ? h_3 : assign_hash_of(m);
-    r_hash_of_2; })) ^ 0ULL) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | 0ULL))) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    rt_bg_redo_key = 0;
-    r_bg_redo = true;
-exit_bg_redo:;
-    r_bg_redo; }))) {
-        bg_optimize(m, s, 0, 0, h, o);
-        return;
-    }
     o = optimize_unit(m, s, 0, 0, h, o);
     if (o == NULL) {
-        k = ((((uint64_t)({
-    h_4 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_3 = h_4 != 0 ? h_4 : assign_hash_of(m);
-    r_hash_of_3; })) ^ 0ULL) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | 0ULL;
-        key_2 = k | 9223372036854775808ULL;
+        key_2 = ((((uint64_t)({
+    h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_2 = h_3 != 0 ? h_3 : assign_hash_of(m);
+    r_hash_of_2; })) ^ 0ULL) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | 0ULL | 9223372036854775808ULL;
         i_2 = (int32_t)((key_2 ^ (key_2 >> 29)) & 8191);
         n_2 = 0;
         while (rt_failed[i_2] != 0) {
             n_2 = n_2 + 1;
             if (n_2 >= 4096) {
-                goto exit_note_failed_key;
+                goto exit_note_failed;
             }
             i_2 = (i_2 + 1) & 8191;
         }
         rt_failed[i_2] = key_2;
-    exit_note_failed_key:;
+    exit_note_failed:;
     }
 }
 
@@ -2686,7 +3095,6 @@ static jit_method *optimize_unit(oop m, int32_t s, int32_t t, int32_t d, jit_met
 {
     int64_t t0;
     jit_method *o;
-    uint32_t r_compile_stamp;
     uint32_t r_hash_of;
     uint32_t h_2;
     oop o_2;
@@ -2700,8 +3108,10 @@ static jit_method *optimize_unit(oop m, int32_t s, int32_t t, int32_t d, jit_met
     if (rt_unit_count >= 6144) {
         return (jit_method *)NULL;
     }
-    if (!rt_bg_installing) {
-        bg_quiesce();
+    if (rt_all_count >= OPT_MAX_HEADERS) {
+        bg_invalidate();
+        flush_pending = true;
+        return (jit_method *)NULL;
     }
     rt_unit_start = s;
     rt_unit_osr = t;
@@ -2714,24 +3124,13 @@ static jit_method *optimize_unit(oop m, int32_t s, int32_t t, int32_t d, jit_met
     if (o == NULL) {
         return (jit_method *)NULL;
     }
-    if (rt_all_count < OPT_MAX_HEADERS) {
-        rt_all[rt_all_count] = o;
-        rt_all_count = rt_all_count + 1;
-    } else {
-        flush_pending = true;
-    }
+    rt_all[rt_all_count] = o;
+    rt_all_count = rt_all_count + 1;
     begin_writing();
     o->lower = (uint64_t)h;
     o->block_start = (uint32_t)s;
     o->osr_pc = (uint32_t)t;
-    o->stamp = ({
-    if (rt_bg_installing) {
-        r_compile_stamp = rt_bg_stamp;
-        goto exit_compile_stamp;
-    }
-    r_compile_stamp = rt_stamp;
-exit_compile_stamp:;
-    r_compile_stamp; });
+    o->stamp = rt_stamp;
     if (p != NULL) {
         o->generation = p->generation + 1;
     }
@@ -2957,6 +3356,10 @@ uint64_t return_bottom(frame *f, int64_t k)
     oop ctx;
     uint64_t o;
     oop m;
+    uint64_t r_bytecodes_of;
+    uint64_t b;
+    uint64_t r_follow;
+    uint64_t p;
     uint64_t o_2;
     oop v;
     uint64_t o_3;
@@ -2974,7 +3377,19 @@ uint64_t return_bottom(frame *f, int64_t k)
         return deopt_frame(f, k, state_block->dump, 0);
     }
     m = rt_act_method[0];
-    o_2 = *(uint64_t *)(m + 16 + 24);
+    o_2 = ({
+    b = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b = ({
+    p = b;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_bytecodes_of = b;
+    r_bytecodes_of; });
     v = ((uint8_t *)(o_2 + 16))[rt_act_pc[0]] == 0x7A ? rt_deopt_vals[rt_act_rcv[0]] : rt_deopt_vals[rt_deopt_count - 1];
     rt_deopt_count = 0;
     if (f->ctx != nil_oop) {
@@ -3012,17 +3427,23 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     oop sel;
     oop *base;
     oop r;
-    oop o;
-    uint64_t o_2;
+    oop r_follow;
+    oop p;
+    oop m;
+    uint64_t r_literals_of;
+    uint64_t l;
+    uint64_t r_follow_2;
+    uint64_t p_2;
+    uint64_t o;
     uint64_t moved;
     oop r_innermost_method_of;
     int32_t nacts;
-    int64_t p;
-    oop m;
+    int64_t p_3;
+    oop m_2;
     int32_t j;
     int32_t i_2;
-    oop o_3;
-    uint64_t o_4;
+    oop o_2;
+    uint64_t o_3;
     uint64_t v;
     uint64_t cls;
     uint8_t *site;
@@ -3033,15 +3454,23 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     oop *base_2;
     cache_entry *g;
     uint64_t r_leave_before;
-    oop o_5;
-    uint64_t o_6;
-    oop o_7;
-    uint64_t o_8;
+    oop m_3;
+    uint64_t r_literals_of_2;
+    uint64_t l_2;
+    uint64_t r_follow_3;
+    uint64_t p_4;
+    uint64_t o_4;
+    oop m_4;
+    uint64_t r_literals_of_3;
+    uint64_t l_3;
+    uint64_t r_follow_4;
+    uint64_t p_5;
+    uint64_t o_5;
     oop local[3];
     oop *roots;
-    oop o_9;
-    oop o_10;
-    uint64_t o_11;
+    oop o_6;
+    oop o_7;
+    uint64_t o_8;
     int64_t isize;
     uint64_t msg;
     oop v_2;
@@ -3050,6 +3479,12 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     uint64_t r_resend;
     uint64_t r_2;
     uint64_t r_sent;
+    oop m_5;
+    uint64_t r_literals_of_4;
+    uint64_t l_4;
+    uint64_t r_follow_5;
+    uint64_t p_6;
+    uint64_t o_9;
     uint64_t r_sent_2;
     int8_t i_3;
     uint64_t r_sent_3;
@@ -3062,19 +3497,27 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     uint64_t r_sent_4;
     bool r_call_leaf;
     uint64_t r_sent_5;
-    oop o_12;
-    uint64_t o_13;
+    oop m_6;
+    uint64_t r_literals_of_5;
+    uint64_t l_5;
+    uint64_t r_follow_6;
+    uint64_t p_7;
+    uint64_t o_10;
     uint64_t r_perform;
     oop *base_3;
     oop sel_2;
     oop arr;
-    int32_t m_2;
+    int32_t m_7;
     oop r_3;
     cache_entry *v_5;
     cache_entry *g_3;
     uint64_t r_leave_before_2;
-    oop o_14;
-    uint64_t o_15;
+    oop m_8;
+    uint64_t r_literals_of_6;
+    uint64_t l_6;
+    uint64_t r_follow_7;
+    uint64_t p_8;
+    uint64_t o_11;
     int32_t i_5;
     uint64_t r_resend_2;
     uint64_t r_4;
@@ -3096,6 +3539,16 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     }
     base = f->fp + (int64_t)h->slots;
     r = base[0];
+    if ((young_forwarders + old_forwarders != 0) && (((r & 7) == 0) && (((*(uint64_t *)(r + 8)) & FWD_TAG) != 0))) {
+        r = ({
+    p = r;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+        base[0] = r;
+    }
     if (kind == 2) {
         r = special_fast(sp, base);
         if (r != 0) {
@@ -3109,9 +3562,21 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
                 canonicalize_below(f);
             }
             sync_frame(f);
-            o = f->method;
-            o_2 = *(uint64_t *)(o + 16 + 16);
-            f->lits = (oop *)(o_2 + 16);
+            m = f->method;
+            o = ({
+    l = *(uint64_t *)(m + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l = ({
+    p_2 = l;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_literals_of = l;
+    r_literals_of; });
+            f->lits = (oop *)(o + 16);
             moved = frame_epoch;
             activate_block(n);
             if (frame_epoch != moved) {
@@ -3122,19 +3587,19 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     }
     cls = ({
     if (kind == 1) {
-        o_3 = ({
+        o_2 = ({
     nacts = rec[4];
-    p = 5;
-    m = nil_oop;
+    p_3 = 5;
+    m_2 = nil_oop;
     for (j = 0; j <= nacts - 1; j++) {
-        i_2 = rec[p];
-        m = ((oop *)(h->code_start + h->pool_offset))[i_2];
-        p = p + 5 + rec[p + 4];
+        i_2 = rec[p_3];
+        m_2 = ((oop *)(h->code_start + h->pool_offset))[i_2];
+        p_3 = p_3 + 5 + rec[p_3 + 4];
     }
-    r_innermost_method_of = m;
+    r_innermost_method_of = m_2;
     r_innermost_method_of; });
-        o_4 = *(uint64_t *)(o_3 + 16 + 8);
-        v = *(uint64_t *)(o_4 + 16 + 0);
+        o_3 = *(uint64_t *)(o_2 + 16 + 8);
+        v = *(uint64_t *)(o_3 + 16 + 0);
     } else {
         v = (r & 7) != 0 ? tag_class[r & 7] : *(uint64_t *)(r + 8);
     }
@@ -3157,9 +3622,21 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
         canonicalize_below(f);
     }
     sync_frame(f);
-    o_5 = f->method;
-    o_6 = *(uint64_t *)(o_5 + 16 + 16);
-    f->lits = (oop *)(o_6 + 16);
+    m_3 = f->method;
+    o_4 = ({
+    l_2 = *(uint64_t *)(m_3 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_2 = ({
+    p_4 = l_2;
+    while (((p_4 & 7) == 0) && (((*(uint64_t *)(p_4 + 8)) & FWD_TAG) != 0)) {
+        p_4 = (*(uint64_t *)(p_4 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_4;
+    r_follow_3; });
+    }
+    r_literals_of_2 = l_2;
+    r_literals_of_2; });
+    f->lits = (oop *)(o_4 + 16);
     r_leave_before = deopt_frame(f, k, (uint64_t *)NULL, 1);
     r_leave_before; });
         goto exit_does_not_understand;
@@ -3169,9 +3646,21 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
         canonicalize_below(f);
     }
     sync_frame(f);
-    o_7 = f->method;
-    o_8 = *(uint64_t *)(o_7 + 16 + 16);
-    f->lits = (oop *)(o_8 + 16);
+    m_4 = f->method;
+    o_5 = ({
+    l_3 = *(uint64_t *)(m_4 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_3 = ({
+    p_5 = l_3;
+    while (((p_5 & 7) == 0) && (((*(uint64_t *)(p_5 + 8)) & FWD_TAG) != 0)) {
+        p_5 = (*(uint64_t *)(p_5 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_4 = p_5;
+    r_follow_4; });
+    }
+    r_literals_of_3 = l_3;
+    r_literals_of_3; });
+    f->lits = (oop *)(o_5 + 16);
     memset(&local, 0, sizeof local);
     roots = local;
     roots[0] = sel;
@@ -3179,15 +3668,15 @@ static oop opt_runtime_send(frame *f, int64_t k, uint64_t key)
     push_root(roots);
     push_root(roots + 1);
     roots[2] = alloc_obj(cls_array, F_VAR, (uint32_t)n);
-    o_9 = roots[2];
-    memcpy((oop *)(o_9 + 16), base_2 + 1, (uint64_t)n * 8);
-    o_10 = roots[2];
-    if (((o_10 & 7) == 0) && ((!((uint64_t)(o_10 - young_lo) < young_hi - young_lo)) && (((*(uint64_t *)o_10) & H_REMEMBERED) == 0))) {
-        remember(o_10);
+    o_6 = roots[2];
+    memcpy((oop *)(o_6 + 16), base_2 + 1, (uint64_t)n * 8);
+    o_7 = roots[2];
+    if (((o_7 & 7) == 0) && ((!((uint64_t)(o_7 - young_lo) < young_hi - young_lo)) && (((*(uint64_t *)o_7) & H_REMEMBERED) == 0))) {
+        remember(o_7);
     }
     push_root(roots + 2);
-    o_11 = *(uint64_t *)(cls_message + 16 + 16);
-    isize = (((int64_t)o_11) >> 1) & CLS_INSTSIZE_MASK;
+    o_8 = *(uint64_t *)(cls_message + 16 + 16);
+    isize = (((int64_t)o_8) >> 1) & CLS_INSTSIZE_MASK;
     msg = alloc_obj(cls_message, F_FIXED, (uint32_t)(isize < 2 ? 2 : isize));
     pop_root();
     pop_root();
@@ -3227,7 +3716,22 @@ exit_does_not_understand:;
     r_does_not_understand; });
         }
     }
-    if ((e->kind & K_CONST) != 0) {
+    if (((e->kind & K_CONST) != 0) && ((!(young_forwarders + old_forwarders != 0)) || ({
+    m_5 = e->method;
+    o_9 = ({
+    l_4 = *(uint64_t *)(m_5 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_4 = ({
+    p_6 = l_4;
+    while (((p_6 & 7) == 0) && (((*(uint64_t *)(p_6 + 8)) & FWD_TAG) != 0)) {
+        p_6 = (*(uint64_t *)(p_6 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_5 = p_6;
+    r_follow_5; });
+    }
+    r_literals_of_4 = l_4;
+    r_literals_of_4; });
+    e->lits == (oop *)(o_9 + 16); }))) {
         if (e->qconst != 0) {
             base[0] = e->qconst;
         }
@@ -3305,17 +3809,29 @@ exit_sent_5:;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o_12 = f->method;
-    o_13 = *(uint64_t *)(o_12 + 16 + 16);
-    f->lits = (oop *)(o_13 + 16);
+    m_6 = f->method;
+    o_10 = ({
+    l_5 = *(uint64_t *)(m_6 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_5 = ({
+    p_7 = l_5;
+    while (((p_7 & 7) == 0) && (((*(uint64_t *)(p_7 + 8)) & FWD_TAG) != 0)) {
+        p_7 = (*(uint64_t *)(p_7 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_6 = p_7;
+    r_follow_6; });
+    }
+    r_literals_of_5 = l_5;
+    r_literals_of_5; });
+    f->lits = (oop *)(o_10 + 16);
     if (((e->kind & K_PRIM) != 0) && ((e->prim == perform_fn) || (e->prim == perform_args_fn))) {
         return ({
     base_3 = f->fp + (f->sp - n - 1);
     sel_2 = base_3[1];
     arr = n == 2 ? base_3[2] : nil_oop;
-    m_2 = ((e->kind & K_PRIM) != 0) && (e->prim == perform_args_fn) ? ((arr & 7) == 0) && (*(uint64_t *)(arr + 8) == cls_array) ? (int32_t)(uint32_t)*(uint64_t *)arr : -1 : n - 1;
+    m_7 = ((e->kind & K_PRIM) != 0) && (e->prim == perform_args_fn) ? ((arr & 7) == 0) && (*(uint64_t *)(arr + 8) == cls_array) ? (int32_t)(uint32_t)*(uint64_t *)arr : -1 : n - 1;
     g_3 = ({
-    if ((m_2 >= 0) && (selector_argc(sel_2) == m_2)) {
+    if ((m_7 >= 0) && (selector_argc(sel_2) == m_7)) {
         r_3 = base_3[0];
         v_5 = interpreter_entry_for((r_3 & 7) != 0 ? tag_class[r_3 & 7] : *(uint64_t *)(r_3 + 8), sel_2);
     } else {
@@ -3329,24 +3845,36 @@ exit_sent_5:;
         canonicalize_below(f);
     }
     sync_frame(f);
-    o_14 = f->method;
-    o_15 = *(uint64_t *)(o_14 + 16 + 16);
-    f->lits = (oop *)(o_15 + 16);
+    m_8 = f->method;
+    o_11 = ({
+    l_6 = *(uint64_t *)(m_8 + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        l_6 = ({
+    p_8 = l_6;
+    while (((p_8 & 7) == 0) && (((*(uint64_t *)(p_8 + 8)) & FWD_TAG) != 0)) {
+        p_8 = (*(uint64_t *)(p_8 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_7 = p_8;
+    r_follow_7; });
+    }
+    r_literals_of_6 = l_6;
+    r_literals_of_6; });
+    f->lits = (oop *)(o_11 + 16);
     r_leave_before_2 = deopt_frame(f, k, (uint64_t *)NULL, 1);
     r_leave_before_2; });
         goto exit_perform;
     }
     if (((e->kind & K_PRIM) != 0) && (e->prim == perform_args_fn)) {
-        for (i_5 = 0; i_5 <= m_2 - 1; i_5++) {
+        for (i_5 = 0; i_5 <= m_7 - 1; i_5++) {
             base_3[1 + i_5] = *(uint64_t *)(arr + 16 + 8 * i_5);
         }
     } else {
-        memmove(base_3 + 1, base_3 + 2, (uint64_t)m_2 * 8);
+        memmove(base_3 + 1, base_3 + 2, (uint64_t)m_7 * 8);
     }
-    active_set_stackp(f->sp - n + m_2);
+    active_set_stackp(f->sp - n + m_7);
     r_perform = ({
     send_pushed = 0;
-    r_4 = dispatch(g_3, f, m_2);
+    r_4 = dispatch(g_3, f, m_7);
     if (r_4 == 0) {
         r_resend_2 = ({
     if (state_block->interrupt == 0) {
@@ -3407,7 +3935,9 @@ uint64_t stack_full(frame *f)
 uint64_t opt_runtime_tier_up(frame *f, int64_t loop)
 {
     jit_method *o;
+    bool defer;
     oop m;
+    int32_t count;
     int32_t n;
     uint32_t r_hash_of;
     uint32_t h_2;
@@ -3422,19 +3952,23 @@ uint64_t opt_runtime_tier_up(frame *f, int64_t loop)
     uint64_t key;
     int32_t i;
     int64_t n_2;
-    bool r_bg_redo;
     uint32_t r_hash_of_3;
     uint32_t h_4;
-    uint32_t r_hash_of_4;
-    uint32_t h_5;
-    uint64_t k_2;
     uint64_t key_2;
     int32_t i_2;
     int64_t n_3;
     int32_t k;
     bool r_makes_closures;
+    uint64_t r_bytecodes_of;
+    uint64_t b;
+    uint64_t r_follow;
+    uint64_t p;
     uint64_t o_4;
     uint8_t *bcs;
+    uint64_t r_bytecodes_of_2;
+    uint64_t b_2;
+    uint64_t r_follow_2;
+    uint64_t p_2;
     int32_t end;
     int32_t pc;
     bool closures;
@@ -3444,27 +3978,27 @@ uint64_t opt_runtime_tier_up(frame *f, int64_t loop)
     void *r_opt_of;
     jit_method *o_5;
     bool r_failed_2;
-    uint32_t r_hash_of_5;
-    uint32_t h_6;
+    uint32_t r_hash_of_4;
+    uint32_t h_5;
     uint64_t key_3;
     int32_t i_3;
     int64_t n_4;
-    bool r_bg_redo_2;
-    uint32_t r_hash_of_6;
-    uint32_t h_7;
-    uint32_t r_hash_of_7;
-    uint32_t h_8;
-    uint64_t k_3;
+    uint32_t r_hash_of_5;
+    uint32_t h_6;
     uint64_t key_4;
     int32_t i_4;
     int64_t n_5;
+    if (rt_bg_owned) {
+        bg_poll();
+    }
+    defer = rt_bg_owned && (!rt_bg_test_mode);
     m = f->method;
-    n = initial_count(m);
+    count = initial_count(m);
+    n = defer ? count < 64 ? count : 64 : count;
     opt_counts[({
     h_2 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
     r_hash_of = h_2 != 0 ? h_2 : assign_hash_of(m);
     r_hash_of; }) & 65535] = n;
-    bg_poll();
     h = jit_runtime_lookup(m);
     if (!((h != NULL) && ((h->flags & JM_FAILED) == 0))) {
         return 0;
@@ -3481,7 +4015,7 @@ uint64_t opt_runtime_tier_up(frame *f, int64_t loop)
         v = (int32_t)(((int64_t)o_3) >> 1);
     }
     v; });
-    if ((s == 0) && ((h->opt == 0) && (!({
+    if ((!defer) && ((s == 0) && ((h->opt == 0) && (!({
     key = ((((uint64_t)({
     h_3 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
     r_hash_of_2 = h_3 != 0 ? h_3 : assign_hash_of(m);
@@ -3498,55 +4032,59 @@ uint64_t opt_runtime_tier_up(frame *f, int64_t loop)
     }
     r_failed = false;
 exit_failed:;
-    r_failed; })))) {
-        if (background() && (!({
-    if (rt_bg_redo_key == 0) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    if (!(rt_bg_redo_key == (((((uint64_t)({
+    r_failed; }))))) {
+        if (!((loop == 0) && (((jit_flags & JIT_FLAG_BG) != 0) && bg_request(m, h)))) {
+            if (optimize(m, h) == NULL) {
+                key_2 = ((((uint64_t)({
     h_4 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
     r_hash_of_3 = h_4 != 0 ? h_4 : assign_hash_of(m);
-    r_hash_of_3; })) ^ 0ULL) << 32) | 0ULL | 0ULL))) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        r_bg_redo = false;
-        goto exit_bg_redo;
-    }
-    rt_bg_redo_key = 0;
-    r_bg_redo = true;
-exit_bg_redo:;
-    r_bg_redo; }))) {
-            bg_optimize(m, 0, 0, 0, h, (jit_method *)NULL);
-        } else if (optimize(m, h) == NULL) {
-            k_2 = ((((uint64_t)({
-    h_5 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_4 = h_5 != 0 ? h_5 : assign_hash_of(m);
-    r_hash_of_4; })) ^ 0ULL) << 32) | 0ULL | 0ULL;
-            key_2 = k_2 | 9223372036854775808ULL;
-            i_2 = (int32_t)((key_2 ^ (key_2 >> 29)) & 8191);
-            n_3 = 0;
-            while (rt_failed[i_2] != 0) {
-                n_3 = n_3 + 1;
-                if (n_3 >= 4096) {
-                    goto exit_note_failed_key;
+    r_hash_of_3; })) ^ 0ULL) << 32) | 0ULL | 0ULL | 9223372036854775808ULL;
+                i_2 = (int32_t)((key_2 ^ (key_2 >> 29)) & 8191);
+                n_3 = 0;
+                while (rt_failed[i_2] != 0) {
+                    n_3 = n_3 + 1;
+                    if (n_3 >= 4096) {
+                        goto exit_note_failed;
+                    }
+                    i_2 = (i_2 + 1) & 8191;
                 }
-                i_2 = (i_2 + 1) & 8191;
+                rt_failed[i_2] = key_2;
+            exit_note_failed:;
             }
-            rt_failed[i_2] = key_2;
-        exit_note_failed_key:;
         }
     }
-    if ((s != 0) && (loop != 0)) {
+    if ((!defer) && ((s != 0) && (loop != 0))) {
         optimize_block(m, s, h);
     }
     k = loop == 0 ? 0 : f->pc + 1;
     if ((k != 0) && ((f->ctx != nil_oop) && ({
-    o_4 = *(uint64_t *)(m + 16 + 24);
+    o_4 = ({
+    b = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b = ({
+    p = b;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_bytecodes_of = b;
+    r_bytecodes_of; });
     bcs = (uint8_t *)(o_4 + 16);
-    end = s == 0 ? (int32_t)byte_size(*(uint64_t *)(m + 16 + 24)) : s + (int32_t)((((int64_t)bcs[s - 2]) << 8) | bcs[s - 1]);
+    end = s == 0 ? (int32_t)byte_size(({
+    b_2 = *(uint64_t *)(m + 16 + 24);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        b_2 = ({
+    p_2 = b_2;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_bytecodes_of_2 = b_2;
+    r_bytecodes_of_2; })) : s + (int32_t)((((int64_t)bcs[s - 2]) << 8) | bcs[s - 1]);
     pc = s;
     closures = false;
     reach = false;
@@ -3646,11 +4184,11 @@ exit_opt_of:;
     r_opt_of; });
     } else {
         o = unit_of(m, s, k);
-        if (((o == NULL) || ((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((!((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((o->flags & 2) == 0))) && (o->generation < OPT_MAX_GENERATIONS)))) && (!({
+        if ((!defer) && (((o == NULL) || ((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((!((o != NULL) && ((o->flags & JM_FAILED) == 0) && ((o->flags & 2) == 0))) && (o->generation < OPT_MAX_GENERATIONS)))) && (!({
     key_3 = ((((uint64_t)({
-    h_6 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_5 = h_6 != 0 ? h_6 : assign_hash_of(m);
-    r_hash_of_5; })) ^ (((uint64_t)k) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)k) & 0xFFFF) | 9223372036854775808ULL;
+    h_5 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_4 = h_5 != 0 ? h_5 : assign_hash_of(m);
+    r_hash_of_4; })) ^ (((uint64_t)k) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)k) & 0xFFFF) | 9223372036854775808ULL;
     i_3 = (int32_t)((key_3 ^ (key_3 >> 29)) & 8191);
     n_4 = 0;
     while ((rt_failed[i_3] != 0) && (n_4 < 4096)) {
@@ -3663,54 +4201,29 @@ exit_opt_of:;
     }
     r_failed_2 = false;
 exit_failed_2:;
-    r_failed_2; }))) {
+    r_failed_2; })))) {
             if (k != 0) {
                 rt_unit_frame = f;
             }
-            if (background() && (!({
-    if (rt_bg_redo_key == 0) {
-        r_bg_redo_2 = false;
-        goto exit_bg_redo_2;
-    }
-    if (!(rt_bg_redo_key == (((((uint64_t)({
-    h_7 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_6 = h_7 != 0 ? h_7 : assign_hash_of(m);
-    r_hash_of_6; })) ^ (((uint64_t)k) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)k) & 0xFFFF)))) {
-        r_bg_redo_2 = false;
-        goto exit_bg_redo_2;
-    }
-    if (!(atomic_load_explicit(&rt_bg_state, memory_order_relaxed) == BG_IDLE)) {
-        r_bg_redo_2 = false;
-        goto exit_bg_redo_2;
-    }
-    rt_bg_redo_key = 0;
-    r_bg_redo_2 = true;
-exit_bg_redo_2:;
-    r_bg_redo_2; }))) {
-                bg_optimize(m, s, k, f->sp, h, o);
-                o = unit_of(m, s, k);
-            } else {
-                o = optimize_unit(m, s, k, f->sp, h, o);
-                if (o == NULL) {
-                    k_3 = ((((uint64_t)({
-    h_8 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
-    r_hash_of_7 = h_8 != 0 ? h_8 : assign_hash_of(m);
-    r_hash_of_7; })) ^ (((uint64_t)k) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)k) & 0xFFFF);
-                    key_4 = k_3 | 9223372036854775808ULL;
-                    i_4 = (int32_t)((key_4 ^ (key_4 >> 29)) & 8191);
-                    n_5 = 0;
-                    while (rt_failed[i_4] != 0) {
-                        n_5 = n_5 + 1;
-                        if (n_5 >= 4096) {
-                            goto exit_note_failed_key_2;
-                        }
-                        i_4 = (i_4 + 1) & 8191;
-                    }
-                    rt_failed[i_4] = key_4;
-                exit_note_failed_key_2:;
-                }
-            }
+            o = optimize_unit(m, s, k, f->sp, h, o);
             rt_unit_frame = (frame *)NULL;
+            if (o == NULL) {
+                key_4 = ((((uint64_t)({
+    h_6 = (uint32_t)(((*(uint64_t *)m) >> H_HASH_SHIFT) & H_HASH_MASK);
+    r_hash_of_5 = h_6 != 0 ? h_6 : assign_hash_of(m);
+    r_hash_of_5; })) ^ (((uint64_t)k) >> 16)) << 32) | ((((uint64_t)s) & 0xFFFF) << 16) | (((uint64_t)k) & 0xFFFF) | 9223372036854775808ULL;
+                i_4 = (int32_t)((key_4 ^ (key_4 >> 29)) & 8191);
+                n_5 = 0;
+                while (rt_failed[i_4] != 0) {
+                    n_5 = n_5 + 1;
+                    if (n_5 >= 4096) {
+                        goto exit_note_failed_2;
+                    }
+                    i_4 = (i_4 + 1) & 8191;
+                }
+                rt_failed[i_4] = key_4;
+            exit_note_failed_2:;
+            }
         }
     }
     rt_unit_signature = 0;
@@ -3768,12 +4281,43 @@ static jit_method *unit_of(oop m, int32_t s, int32_t t)
     return (jit_method *)NULL;
 }
 
+/* OptRuntime>>usesMethodAsset: */
+bool opt_runtime_uses_method_asset(oop o)
+{
+    oop cm;
+    int32_t i;
+    jit_method *h;
+    int64_t k;
+    int32_t i_2;
+    oop d;
+    cm = object_memory_special(SO_COMPILEDMETHOD);
+    for (i = 0; i <= rt_all_count - 1; i++) {
+        h = rt_all[i];
+        if ((h != NULL) && ((h->flags & JM_FAILED) == 0) && ((h->flags & 2) == 0)) {
+            if (method(h->method, o)) {
+                return true;
+            }
+            for (k = 0; k <= (int64_t)h->dep_count - 1; k++) {
+                i_2 = h->deps[k];
+                d = ((oop *)(h->code_start + h->pool_offset))[i_2];
+                if (((d & 7) == 0) && ((*(uint64_t *)(d + 8) == cm) && method(d, o))) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 /* OptRuntime>>variantOf:method:start:osr: */
 static int32_t variant_of(frame *f, oop m, int32_t s, int32_t g)
 {
     jit_method *o;
     uint32_t r_signature_of;
     uint32_t w_2;
+    oop o_2;
+    oop r_follow;
+    oop p;
     oop r;
     oop c;
     uint64_t h;
@@ -3800,7 +4344,14 @@ static int32_t variant_of(frame *f, oop m, int32_t s, int32_t g)
     rt_unit_signature = 0;
     w = ({
     w_2 = closure_signature_of(f);
-    r = f->fp[-1];
+    o_2 = f->fp[-1];
+    r = ({
+    p = o_2;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
     c = (r & 7) != 0 ? tag_class[r & 7] : *(uint64_t *)(r + 8);
     if (c == *(uint64_t *)(m + 16 + 8)) {
         r_signature_of = w_2;
@@ -3902,10 +4453,6 @@ void opt_runtime_young_roots(void (*fn)(oop *))
     int64_t i_8;
     oop o_7;
     oop o_8;
-    if (rt_bg_young && (atomic_load_explicit(&rt_bg_state, memory_order_relaxed) != BG_IDLE)) {
-        rt_bg_stale = true;
-        rt_bg_gc_stale = true;
-    }
     if (rt_deopt_count == 0) {
         goto exit_decoded_roots;
     }

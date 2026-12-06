@@ -1,5 +1,5 @@
 Object subclass: #Renderer
-	instanceVariableNames: 'device pipeline nearestSampler linearSampler vertexBuffer bufferOffset commandBuffer white uniforms sourceGeneration pipelineVersion lock'
+	instanceVariableNames: 'device pipeline nearestSampler linearSampler vertexBuffer bufferOffset commandBuffer white uniforms sourceGeneration pipelineVersion lock texturesBuffer clearArray'
 	classVariableNames: 'Default SourceGeneration ShaderErrorHandler'
 	package: 'Graphics-Canvas'!
 
@@ -22,6 +22,8 @@ setDevice: aDevice
 	white := Form width: 1 height: 1.
 	white fill: Color white.
 	uniforms := ByteArray new: 16.
+	texturesBuffer := Array new: 32.
+	clearArray := Array new: 4.
 	lock := Mutex new
 ! !
 
@@ -70,7 +72,7 @@ render: aDisplayList on: aSurface clear: aColorOrNil
 		prepared := self prepare: aDisplayList target: aSurface texture.
 		device flushUploads.
 		cmd := device commandBuffer.
-		self record: aDisplayList prepared: prepared into: aSurface texture clear: aColorOrNil commandBuffer: cmd within: nil.
+		self record: aDisplayList offset: prepared into: aSurface texture clear: aColorOrNil commandBuffer: cmd within: nil.
 		cmd submitWithFence wait]
 !
 render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer
@@ -86,29 +88,33 @@ fill: scissors color: aColor into: aTexture commandBuffer: aCommandBuffer
 !
 render: aDisplayList into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer within: scissorsOrNil
 	"The same, drawing only inside the rectangles scissorsOrNil ({x. y. width. height} device pixels; nil: everywhere): each batch once per rectangle, its clip cut to it and to the batch's quads (DisplayList>>boundsOfBatch:), those it leaves nothing of skipped. Inside them the pixels are those of drawing everywhere (damage-limited rendering, DamageRegion). One Process at a time: the uniforms, the vertex buffer's ring and the pipeline are shared, and the Compositor (priority 70) may wake in the middle of another Process's encoding (a Surface's render:clear:) and leave its own width and height in the uniforms that Process pushes next."
-	^self lock critical: [self record: aDisplayList prepared: (self prepare: aDisplayList target: aTexture) into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer within: scissorsOrNil]
+	^self lock critical: [self record: aDisplayList offset: (self prepare: aDisplayList target: aTexture) into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer within: scissorsOrNil]
 !
 lock
 	^lock ifNil: [lock := Mutex new]
 !
 prepare: aDisplayList target: aTexture
-	"What may submit before a command buffer records aDisplayList (render:on:clear:): the pipeline, aTexture's handle and those of the textures the batches draw, the vertices' and the textures' uploads. Answer {the vertices' offset. the batches' GPUTextures}."
-	| byteCount offset |
+	"What may submit before a command buffer records aDisplayList (render:on:clear:): the pipeline, aTexture's handle and those of the textures the batches draw (into texturesBuffer, reused: no allocation per frame), the vertices' and the textures' uploads. Answer the vertices' offset."
+	| byteCount offset batches batchCount |
 	sourceGeneration = SourceGeneration ifFalse: [self updatePipeline].
 	aTexture handle.
 	byteCount := aDisplayList byteCount.
 	offset := self reserve: byteCount.
 	byteCount > 0 ifTrue: [vertexBuffer upload: aDisplayList vertices count: byteCount offset: offset].
-	^Array
-		with: offset
-		with: (aDisplayList batches collect: [:each | ((each texture ifNil: [white]) textureOn: device) handle; yourself])
+	batches := aDisplayList batches.
+	batchCount := batches size.
+	(texturesBuffer isNil or: [texturesBuffer size < batchCount]) ifTrue: [
+		texturesBuffer := Array new: (batchCount max: 32)].
+	1 to: batchCount do: [:i | | src |
+		src := (batches at: i) texture.
+		texturesBuffer at: i put: (((src isNil ifTrue: [white] ifFalse: [src]) textureOn: device) handle; yourself)].
+	^offset
 !
-record: aDisplayList prepared: anArray into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer within: scissorsOrNil
-	"Encode the render pass of aDisplayList, prepared (prepare:target:)."
-	| offset textures pass w h tx ty |
+record: aDisplayList offset: offset into: aTexture clear: aColorOrNil commandBuffer: aCommandBuffer within: scissorsOrNil
+	"Encode the render pass of aDisplayList, prepared (prepare:target:: its vertices at offset, its textures in texturesBuffer)."
+	| batchCount pass w h tx ty clear a |
 	commandBuffer := aCommandBuffer.
-	offset := anArray first.
-	textures := anArray last.
+	batchCount := aDisplayList batches size.
 	w := aTexture width.
 	h := aTexture height.
 	uniforms float32At: 1 put: w.
@@ -118,8 +124,15 @@ record: aDisplayList prepared: anArray into: aTexture clear: aColorOrNil command
 	tx := 0.
 	ty := 0.
 	aCommandBuffer pushVertexUniforms: uniforms slot: 0.
-	pass := aCommandBuffer beginPassOn: aTexture clear: (aColorOrNil ifNotNil: [:c | c asArray]).
-	aDisplayList batches isEmpty ifFalse: [
+	aColorOrNil isNil
+		ifTrue: [clear := nil]
+		ifFalse: [
+			clearArray isNil ifTrue: [clearArray := Array new: 4].
+			a := aColorOrNil alpha.
+			clearArray at: 1 put: aColorOrNil red * a; at: 2 put: aColorOrNil green * a; at: 3 put: aColorOrNil blue * a; at: 4 put: a.
+			clear := clearArray].
+	pass := aCommandBuffer beginPassOn: aTexture clear: clear.
+	batchCount > 0 ifTrue: [
 		pass pipeline: pipeline.
 		pass vertexBuffer: vertexBuffer offset: offset.
 		(scissorsOrNil ifNil: [#(nil)]) do: [:within |
@@ -144,10 +157,11 @@ record: aDisplayList prepared: anArray into: aTexture clear: aColorOrNil command
 						uniforms float32At: 9 put: tx asFloat.
 						uniforms float32At: 13 put: ty asFloat.
 						aCommandBuffer pushVertexUniforms: uniforms slot: 0].
-					pass texture: (textures at: i)
+					pass texture: (texturesBuffer at: i)
 						sampler: ((each texture ifNil: [white]) isLinearFiltered ifTrue: [linearSampler] ifFalse: [nearestSampler])
 						slot: 0.
 					pass draw: each count from: each first]]]].
+	1 to: batchCount do: [:i | texturesBuffer at: i put: nil].
 	pass end
 ! !
 

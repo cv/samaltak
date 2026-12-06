@@ -58,37 +58,33 @@ heapReserve
 	"The part of the heap limit that large allocations leave free, so that handlers and the UI can run when a program fills the heap (GarbageCollector)."
 	^self counterAt: 43
 !
-optBackgroundJobs
-	"Optimized compilations whose IR the helper thread cleaned up and allocated (docs/jit.md, Background compilation)."
+optBackgroundQueued
+	"Methods whose passes and register allocation went to the optimizer worker (docs/jit.md, Background compilation)."
 	^self counterAt: 44
 !
-optBackgroundDiscarded
-	"Background jobs dropped before they were installed: a GC moved what they name, code was invalidated or flushed, or the unit got other code."
+optBackgroundInstalled
+	"Worker results installed as optimized code."
 	^self counterAt: 45
 !
-optBackgroundMicroseconds
-	"Time the helper thread spent on background jobs (not part of optCompileMicroseconds, which is the VM thread's)."
+optBackgroundDiscarded
+	"Worker results dropped before they were installed (a GC, an invalidation, a flush)."
 	^self counterAt: 46
-!
-optBackgroundDeferred
-	"Tier-ups put off because the helper was busy."
-	^self counterAt: 47
 !
 cpuTimeReconciles
 	"Reads of the VM thread's CPU time that charged it to the Processes that ran (Scheduler>>reconcile)."
-	^self counterAt: 48
+	^self counterAt: 47
 !
 timerArms
 	"The Ticker's timers set or cleared (Scheduler>>tickUpdate): the deadline (timer, sampler, time slice) and the periodic poll."
-	^self counterAt: 49
+	^self counterAt: 48
 !
 bytesSurvived
 	"Bytes scavenges copied into a survivor space (kept young; bytesTenured went to old space)."
-	^self counterAt: 50
+	^self counterAt: 49
 !
 maxScavengeMicroseconds
 	"The longest scavenge so far, in µs (a maximum: a difference of two snapshots is meaningless)."
-	^self counterAt: 51
+	^self counterAt: 50
 !
 weakSlotsCleared
 	^self counterAt: 12
@@ -224,5 +220,5 @@ counters: anArray
 !VMStatistics class methodsFor: 'accessing'!
 counterNames
 	"Answer my counter accessors in vmStats order."
-	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #maxHeapBytes #heapReserve #optBackgroundJobs #optBackgroundDiscarded #optBackgroundMicroseconds #optBackgroundDeferred #cpuTimeReconciles #timerArms #bytesSurvived #maxScavengeMicroseconds)
+	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #maxHeapBytes #heapReserve #optBackgroundQueued #optBackgroundInstalled #optBackgroundDiscarded #cpuTimeReconciles #timerArms #bytesSurvived #maxScavengeMicroseconds)
 ! !

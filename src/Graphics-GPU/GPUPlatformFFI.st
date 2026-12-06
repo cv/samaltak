@@ -74,6 +74,17 @@ regionFrom: integers
 		bytes uint32At: offset put: (v bitAnd: 16rFFFFFFFF).
 		offset := offset + 4].
 	^bytes
+!
+regionX: x y: y w: w h: h bytesPerRow: bpr
+	| bytes |
+	(x class == SmallInteger and: [y class == SmallInteger and: [w class == SmallInteger and: [h class == SmallInteger and: [bpr class == SmallInteger]]]]) ifFalse: [^nil].
+	bytes := ByteArray new: 20.
+	bytes uint32At: 1 put: (x bitAnd: 16rFFFFFFFF).
+	bytes uint32At: 5 put: (y bitAnd: 16rFFFFFFFF).
+	bytes uint32At: 9 put: (w bitAnd: 16rFFFFFFFF).
+	bytes uint32At: 13 put: (h bitAnd: 16rFFFFFFFF).
+	bytes uint32At: 17 put: (bpr bitAnd: 16rFFFFFFFF).
+	^bytes
 ! !
 
 !GPUPlatformFFI class methodsFor: 'transfer buffers'!

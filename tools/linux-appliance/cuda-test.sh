@@ -25,7 +25,7 @@ say() { echo "linux-appliance-cuda-test: $*"; }
 [ -f "$W/vmlinuz" ] && [ -f "$SQ" ] || { echo "linux-appliance-cuda-test: no $W/vmlinuz or $SQ: make linux-appliance linux-appliance-cuda first" >&2; exit 1; }
 rm -rf "$T" && mkdir -p "$T/data" "$T/host/var/lib/samaltak"
 (umask 077
- head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$T/control-token"
+ head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$T/control-token"
  cp "$T/control-token" "$T/data/control-token"
  printf '%s\n' --max-heap 2048 --control --control-host 0.0.0.0 --control-port 7341 --control-token-file /data/control-token > "$T/data/samaltak.args")
 truncate -s 256M "$T/data.img" && mkfs.ext4 -q -F -L SAMALTAK-DATA -d "$T/data" "$T/data.img"

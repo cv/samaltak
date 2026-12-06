@@ -93,7 +93,7 @@ else
 		cp -a "$from/." "$d/" && rm -rf "$d/lost+found"
 		say "the data volume from $from"
 	 else
-		head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$d/control-token"
+		head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$d/control-token"
 		head -c 6 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-8 > "$d/vnc-password"
 		printf '%s\n' --max-heap 4096 --control --control-host 0.0.0.0 --control-port 7341 --control-token-file /data/control-token \
 			--display --display-host 0.0.0.0 --display-port 5900 --display-vnc-auth --display-password-file /data/vnc-password > "$d/samaltak.args"

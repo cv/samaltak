@@ -1,5 +1,5 @@
 Object subclass: #TopBar
-	instanceVariableNames: 'world costs ends index count msText fpsText processCount procText lastUpdate fonts tagState sparkCosts sparkIndex sparkCount settledCount'
+	instanceVariableNames: 'world costs ends index count msText fpsText processCount procText lastUpdate fonts lastRemote lastTimeScale staticSegment sparkX procX fpsX msX statsY cachedWidth cachedPaper cachedInk cachedAccent cachedImageName cachedProcW cachedFpsW cachedMsW cachedHelp cachedRemote cachedTimeScale lastMsTenths lastFps lastProcCount sparkCosts sparkIndex sparkCount settledCount'
 	classVariableNames: ''
 	package: 'UI-Windows'!
 
@@ -31,20 +31,22 @@ statsText
 	^msText, ' ', fpsText, ' | ', procText
 !
 font: aSymbol
+	| f |
 	fonts isNil ifTrue: [fonts := IdentityDictionary new].
-	^fonts at: aSymbol ifAbsent: [
-		fonts at: aSymbol put: (aSymbol == #mono
-			ifTrue: [Font faceNamed: 'JetBrainsMono-Regular' size: 11]
-			ifFalse: [aSymbol == #monoBold
-				ifTrue: [Font faceNamed: 'JetBrainsMono-Bold' size: 11]
-				ifFalse: [aSymbol == #brand
-					ifTrue: [Font faceNamed: 'IosevkaEtoile-Italic' size: 14]
-					ifFalse: [aSymbol == #italic
-						ifTrue: [Font faceNamed: 'IosevkaEtoile-Italic' size: 13]
-						ifFalse: [Font faceNamed: 'IosevkaEtoile-Regular' size: 13]]]])]
+	(f := fonts atOrNil: aSymbol) isNil ifFalse: [^f].
+	^fonts at: aSymbol put: (aSymbol == #mono
+		ifTrue: [Font faceNamed: 'JetBrainsMono-Regular' size: 11]
+		ifFalse: [aSymbol == #monoBold
+			ifTrue: [Font faceNamed: 'JetBrainsMono-Bold' size: 11]
+			ifFalse: [aSymbol == #brand
+				ifTrue: [Font faceNamed: 'IosevkaEtoile-Italic' size: 14]
+				ifFalse: [aSymbol == #italic
+					ifTrue: [Font faceNamed: 'IosevkaEtoile-Italic' size: 13]
+					ifFalse: [Font faceNamed: 'IosevkaEtoile-Regular' size: 13]]]])
 !
 resetFonts
-	fonts := nil
+	fonts := nil.
+	staticSegment := nil
 ! !
 
 !TopBar methodsFor: 'statistics'!
@@ -67,6 +69,9 @@ forgetFrames
 	index := 0.
 	count := 0.
 	lastUpdate := 0.
+	lastMsTenths := nil.
+	lastFps := nil.
+	lastProcCount := nil.
 	sparkCosts := costs copy.
 	sparkIndex := sparkCount := 0
 !
@@ -75,26 +80,46 @@ updateAt: nowMicros
 !
 updateAt: nowMicros presenting: aBoolean
 	"Refresh the texts at most twice a second; answer whether what I draw changed. The tags change at once. With aBoolean false (no other reason for a frame) only once after the frames stopped: three seconds after the last counted one, when the numbers have settled."
-	| n sum fps old recent tag |
-	tag := Array with: (self remoteSince: nowMicros // 1000) with: Animation timeScale.
-	tag = tagState ifFalse: [tagState := tag. ^world showsTopBar].
+	| n sum fps recent remote scale msTenths changed |
+	remote := self remoteSince: nowMicros // 1000.
+	scale := Animation timeScale.
+	(remote = lastRemote and: [scale = lastTimeScale]) ifFalse: [
+		lastRemote := remote.
+		lastTimeScale := scale.
+		^world showsTopBar].
 	aBoolean
 		ifTrue: [nowMicros - lastUpdate < 500000 ifTrue: [^false]]
 		ifFalse: [
 			(count > 0 and: [settledCount ~= count and: [nowMicros - (ends at: index) > 3000000]]) ifFalse: [^false].
 			settledCount := count].
 	lastUpdate := nowMicros.
-	old := self statsText.
 	n := count min: 32.
 	sum := 0.
 	0 to: n - 1 do: [:i | sum := sum + (costs at: (index - i - 1) \\ 64 + 1)].
-	recent := ends count: [:e | e > 0 and: [nowMicros - e <= 1000000]].
+	recent := 0.
+	1 to: ends size do: [:i | | e |
+		e := ends at: i.
+		(e > 0 and: [nowMicros - e <= 1000000]) ifTrue: [recent := recent + 1]].
 	fps := recent.
-	msText := n = 0 ifTrue: ['– ms'] ifFalse: [((sum / n) printShowingDecimalPlaces: 1), ' ms'].
-	fpsText := fps printString, ' fps'.
-	procText := processCount printString, ' processes'.
-	(old = self statsText and: [sparkCount = count]) ifTrue: [^false].
-	sparkCosts := costs copy.
+	msTenths := n = 0 ifTrue: [-1] ifFalse: [(sum / n * 10.0) rounded].
+	changed := false.
+	msTenths = lastMsTenths ifFalse: [
+		lastMsTenths := msTenths.
+		msText := n = 0 ifTrue: ['– ms'] ifFalse: [((sum / n) printShowingDecimalPlaces: 1), ' ms'].
+		changed := true].
+	fps = lastFps ifFalse: [
+		lastFps := fps.
+		fpsText := fps printString, ' fps'.
+		changed := true].
+	processCount = lastProcCount ifFalse: [
+		lastProcCount := processCount.
+		procText := processCount printString, ' processes'.
+		changed := true].
+	(changed not and: [sparkCount = count]) ifTrue: [^false].
+	"the spark line drawn is the one of these texts"
+	(sparkCosts isNil or: [sparkCosts size ~= costs size])
+		ifTrue: [sparkCosts := costs copy]
+		ifFalse: [sparkCosts replaceFrom: 1 to: costs size with: costs startingAt: 1].
 	sparkIndex := index.
 	sparkCount := count.
 	^world showsTopBar
@@ -103,75 +128,124 @@ updateAt: nowMicros presenting: aBoolean
 !TopBar methodsFor: 'drawing'!
 drawOn: c
 	"The brand and, at the right, ? and the tags always; the rest while it fits, in the order of importance: the process count, the image name, fps, ms, the sparkline, its label, the hint (the first to go when the World is narrow)."
-	| x font mono monoBold label hint keep pieces avail |
+	| w paper ink accent imageName help remote timeScale mono monoBold procW fpsW msW |
 	world showsTopBar ifFalse: [^self].
-	c fillRect: (0 @ 0 extent: world extent x @ 26) color: (Color named: #panel).
-	c fillRect: (0 @ 26 extent: world extent x @ 1) color: ((Color named: #panel) = Color paper ifTrue: [Color ink] ifFalse: [Color named: #ink3]).
+	w := world extent x.
+	paper := Color named: #panel.
+	ink := Color ink.
+	accent := Color ultramarine.
+	imageName := world imageName.
+	help := World helpHandler notNil.
+	remote := self remoteSince: Time millisecondClockValue.
+	timeScale := Animation timeScale.
+	mono := self font: #mono.
+	monoBold := self font: #monoBold.
+	procW := mono widthOf: procText.
+	fpsW := mono widthOf: fpsText.
+	msW := monoBold widthOf: msText.
+	(staticSegment notNil
+		and: [cachedWidth = w
+		and: [cachedPaper = paper
+		and: [cachedInk == ink
+		and: [cachedAccent == accent
+		and: [cachedImageName = imageName
+		and: [cachedProcW = procW
+		and: [cachedFpsW = fpsW
+		and: [cachedMsW = msW
+		and: [cachedHelp == help
+		and: [cachedRemote = remote
+		and: [cachedTimeScale = timeScale
+		and: [c replay: staticSegment]]]]]]]]]]]])
+		ifFalse: [
+			staticSegment := c record: [
+				self drawStaticOn: c width: w imageName: imageName help: help remote: remote timeScale: timeScale
+					procW: procW fpsW: fpsW msW: msW].
+			cachedWidth := w.
+			cachedPaper := paper.
+			cachedInk := ink.
+			cachedAccent := accent.
+			cachedImageName := imageName.
+			cachedProcW := procW.
+			cachedFpsW := fpsW.
+			cachedMsW := msW.
+			cachedHelp := help.
+			cachedRemote := remote.
+			cachedTimeScale := timeScale].
+	procX isNil ifFalse: [c drawString: procText atX: procX y: statsY font: mono color: ink].
+	fpsX isNil ifFalse: [c drawString: fpsText atX: fpsX y: statsY font: mono color: ink].
+	msX isNil ifFalse: [c drawString: msText atX: msX y: statsY font: monoBold color: ink].
+	sparkX isNil ifFalse: [self drawSparkOn: c x: sparkX y: 5]
+!
+drawStaticOn: c width: w imageName: imageName help: help remote: remote timeScale: timeScale procW: procW fpsW: fpsW msW: msW
+	| x font label hint keep pieces avail |
+	c fillRect: (0 @ 0 extent: w @ 26) color: (Color named: #panel).
+	c fillRect: (0 @ 26 extent: w @ 1) color: ((Color named: #panel) = Color paper ifTrue: [Color ink] ifFalse: [Color named: #ink3]).
 	c image: (SamaltakIcon formSide: (20 * c scale) ceiling) in: (12 @ 3 extent: 20 @ 20).
 	font := self font: #brand.
 	c drawString: 'Samaltak' at: 37 @ (26 - font lineHeight / 2) rounded font: font color: Color ink.
 	c drawString: 'Samaltak' at: 37.5 @ (26 - font lineHeight / 2) rounded font: font color: Color ink.
 	x := 37 + (font widthOf: 'Samaltak') + 14.
 	font := self font: #regular.
-	mono := self font: #mono.
-	monoBold := self font: #monoBold.
 	label := Font header.
 	hint := 'Click the desktop for the World menu'.
-	avail := world extent x - 12 - self fixedRightWidth - x.
+	avail := w - 12 - self fixedRightWidth - x.
 	pieces := OrderedCollection new.
 	pieces
-		add: #procs -> ((mono widthOf: procText) + 8);
-		add: #name -> (15 + (font widthOf: world imageName) + 14);
-		add: #fps -> (7 + (mono widthOf: fpsText));
-		add: #ms -> (7 + (monoBold widthOf: msText));
+		add: #procs -> (procW + 8);
+		add: #name -> (15 + (font widthOf: imageName) + 14);
+		add: #fps -> (7 + fpsW);
+		add: #ms -> (7 + msW);
 		add: #spark -> (7 + 64);
 		add: #label -> (7 + (label widthOf: 'compositor')).
 	pieces add: #hint -> (((self font: #italic) widthOf: hint) + 14).
 	keep := IdentitySet new.
 	pieces do: [:p |
-		p value > avail ifTrue: [^self drawOn: c keeping: keep from: x font: font hint: hint].
+		p value > avail ifTrue: [^self drawOn: c keeping: keep from: x font: font hint: hint imageName: imageName help: help remote: remote timeScale: timeScale procW: procW fpsW: fpsW msW: msW].
 		avail := avail - p value.
 		keep add: p key].
-	self drawOn: c keeping: keep from: x font: font hint: hint
+	self drawOn: c keeping: keep from: x font: font hint: hint imageName: imageName help: help remote: remote timeScale: timeScale procW: procW fpsW: fpsW msW: msW
 !
-drawOn: c keeping: keep from: left font: font hint: hint
-	| mono monoBold label x hintLeft right y |
+drawOn: c keeping: keep from: left font: font hint: hint imageName: imageName help: help remote: remote timeScale: timeScale procW: procW fpsW: fpsW msW: msW
+	| mono label x hintLeft right |
 	mono := self font: #mono.
-	monoBold := self font: #monoBold.
 	label := Font header.
 	x := left.
 	hintLeft := x.
+	sparkX := nil.
+	procX := nil.
+	fpsX := nil.
+	msX := nil.
 	(keep includes: #name) ifTrue: [
 		c fillRect: (x @ 7 extent: 1 @ 13) color: Color ink.
 		x := x + 15.
-		c drawString: world imageName at: x @ (26 - font lineHeight / 2) rounded font: font color: Color ink.
-		hintLeft := x + (font widthOf: world imageName) + 14].
+		c drawString: imageName at: x @ (26 - font lineHeight / 2) rounded font: font color: Color ink.
+		hintLeft := x + (font widthOf: imageName) + 14].
 	"right to left"
-	y := (26 - mono lineHeight / 2) rounded.
+	statsY := (26 - mono lineHeight / 2) rounded.
 	right := world extent x - 12.
-	World helpHandler notNil ifTrue: [
+	help ifTrue: [
 		right := self drawHelpOn: c right: right.
 		right := right - 8].
-	(self remoteSince: (Time millisecondClockValue)) ifNotNil: [:flash |
+	remote ifNotNil: [:flash |
 		right := self drawRemoteTagOn: c right: right flash: flash.
 		right := right - 10].
-	Animation timeScale = 1 ifFalse: [
+	timeScale = 1 ifFalse: [
 		right := self drawSlowTagOn: c right: right.
 		right := right - 10].
 	(keep includes: #procs) ifTrue: [
-		right := right - (mono widthOf: procText).
-		c drawString: procText at: right @ y font: mono color: Color ink.
+		right := right - procW.
+		procX := right.
 		right := right - 8].
 	(keep includes: #fps) ifTrue: [
 		c fillRect: (right @ 7 extent: 1 @ 13) color: Color ink.
-		right := right - 7 - (mono widthOf: fpsText).
-		c drawString: fpsText at: right @ y font: mono color: Color ink].
+		right := right - 7 - fpsW.
+		fpsX := right].
 	(keep includes: #ms) ifTrue: [
-		right := right - 7 - (monoBold widthOf: msText).
-		c drawString: msText at: right @ y font: monoBold color: Color ink].
+		right := right - 7 - msW.
+		msX := right].
 	(keep includes: #spark) ifTrue: [
 		right := right - 7 - 64.
-		self drawSparkOn: c in: (right @ 5 extent: 64 @ 16)].
+		sparkX := right].
 	(keep includes: #label) ifTrue: [
 		right := right - 7 - (label widthOf: 'compositor').
 		c drawString: 'compositor' at: right @ (26 - label lineHeight / 2) rounded font: label color: Color ink].
@@ -189,20 +263,29 @@ fixedRightWidth
 	^width
 !
 drawSparkOn: c in: r
-	| yOf prev n |
+	self drawSparkOn: c x: r left y: r top
+!
+drawSparkOn: c x: rx y: ry
 	"0 … 33.4 ms (two frame budgets) bottom to top; a frame over 20 ms (a missed vsync) gets a dot"
-	yOf := [:v | r top + 15 - ((v min: 33.4) / 33.4 * 14)].
+	| n rightEdge baseY prevX prevY color age |
 	sparkCosts isNil ifTrue: [^self].
 	n := sparkCount min: 64.
 	n < 2 ifTrue: [^self].
-	prev := nil.
-	n - 1 to: 0 by: -1 do: [:age |
-		| v p |
+	rightEdge := rx + 64.
+	baseY := ry + 15.0.
+	color := Color ultramarine.
+	prevX := nil.
+	prevY := nil.
+	age := n - 1.
+	[age >= 0] whileTrue: [ | v px py |
 		v := sparkCosts at: (sparkIndex - age - 1) \\ 64 + 1.
-		p := (r right - age) @ (yOf value: v).
-		prev isNil ifFalse: [c line: prev to: p color: Color ultramarine width: 1].
-		v > 20 ifTrue: [c fillRect: (p - (1.5 @ 1.5) extent: 3 @ 3) color: Color ultramarine].
-		prev := p]
+		px := rightEdge - age.
+		py := baseY - ((v min: 33.4) / 33.4 * 14.0).
+		prevX isNil ifFalse: [c lineX0: prevX y0: prevY x1: px y1: py color: color width: 1].
+		v > 20 ifTrue: [c fillLeft: px - 1.5 top: py - 1.5 right: px + 1.5 bottom: py + 1.5 color: color].
+		prevX := px.
+		prevY := py.
+		age := age - 1]
 ! !
 
 !TopBar methodsFor: 'remote tag'!

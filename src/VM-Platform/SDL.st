@@ -13,7 +13,7 @@ typedefs
 	^#((Uint8 uint8_t) (Uint16 uint16_t) (Uint32 uint32_t) (Uint64 uint64_t) (Sint32 int32_t)
 		(SDL_Window opaque) (SDL_Cursor opaque) (SDL_DisplayID uint32_t) (SDL_WindowID uint32_t) (SDL_WindowFlags uint64_t)
 		(SDL_InitFlags uint32_t) (SDL_Keymod uint16_t) (SDL_Keycode uint32_t) (SDL_MouseButtonFlags uint32_t)
-		(SDL_MouseWheelDirection uint32_t) (SDL_EventAction uint32_t) (SDL_SystemCursor uint32_t) (SDL_LogPriority uint32_t)
+		(SDL_MouseWheelDirection uint32_t) (SDL_EventAction uint32_t) (SDL_SystemCursor uint32_t) (SDL_LogPriority uint32_t) (SDL_SystemTheme uint32_t)
 		(SDL_LogOutputFunction 'void (*)(void *, int, SDL_LogPriority, const char *)') (SDL_Surface opaque) (SDL_PixelFormat uint32_t))
 ! !
 
@@ -39,8 +39,16 @@ setHint: name value: value
 	<c: 'bool SDL_SetHint(const char *name, const char *value)'>
 	^self notSimulated
 !
+resetHint: name
+	<c: 'bool SDL_ResetHint(const char *name)'>
+	^self notSimulated
+!
 SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE
 	<cMacro: 'const char *SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE'>
+	^self notSimulated
+!
+SDL_HINT_MAC_SCROLL_MOMENTUM
+	<cMacro: 'const char *SDL_HINT_MAC_SCROLL_MOMENTUM'>
 	^self notSimulated
 !
 SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH
@@ -49,6 +57,10 @@ SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH
 !
 SDL_HINT_IME_IMPLEMENTED_UI
 	<cMacro: 'const char *SDL_HINT_IME_IMPLEMENTED_UI'>
+	^self notSimulated
+!
+SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN
+	<cMacro: 'const char *SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN'>
 	^self notSimulated
 !
 getError
@@ -298,6 +310,14 @@ getDisplayForWindow: window
 	<c: 'SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window *window)'>
 	^self notSimulated
 !
+getDisplayUsableBounds: displayID rect: rect
+	<c: 'bool SDL_GetDisplayUsableBounds(SDL_DisplayID displayID, SDL_Rect *rect)'>
+	^self notSimulated
+!
+getSystemTheme
+	<c: 'SDL_SystemTheme SDL_GetSystemTheme(void)'>
+	^self notSimulated
+!
 getCurrentDisplayMode: displayID
 	<c: 'const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID displayID)'>
 	^self notSimulated
@@ -308,6 +328,10 @@ setWindowTitle: window title: title
 !
 setWindowSize: window w: w h: h
 	<c: 'bool SDL_SetWindowSize(SDL_Window *window, int w, int h)'>
+	^self notSimulated
+!
+setWindowMinimumSize: window w: w h: h
+	<c: 'bool SDL_SetWindowMinimumSize(SDL_Window *window, int min_w, int min_h)'>
 	^self notSimulated
 !
 showWindow: window
@@ -348,6 +372,14 @@ SDL_WINDOW_HIGH_PIXEL_DENSITY
 !
 SDL_WINDOW_TRANSPARENT
 	<cMacro: 'SDL_WindowFlags SDL_WINDOW_TRANSPARENT'>
+	^self notSimulated
+!
+SDL_WINDOW_BORDERLESS
+	<cMacro: 'SDL_WindowFlags SDL_WINDOW_BORDERLESS'>
+	^self notSimulated
+!
+SDL_WINDOW_NOT_FOCUSABLE
+	<cMacro: 'SDL_WindowFlags SDL_WINDOW_NOT_FOCUSABLE'>
 	^self notSimulated
 !
 setWindowOpacity: window opacity: opacity

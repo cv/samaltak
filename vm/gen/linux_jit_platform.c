@@ -6,6 +6,7 @@
 
 static pthread_cond_t worker_cond[1];
 static pthread_mutex_t worker_mutex[1];
+static pthread_t worker_thread[1];
 
 /* LinuxJitPlatform>>beginWriting */
 void begin_writing(void)
@@ -29,47 +30,46 @@ void jit_platform_invalidate(uint8_t *start, uint64_t size)
     __builtin___clear_cache(start, (char *)start + size);
 }
 
-/* LinuxJitPlatform>>jitStartThread: */
-bool jit_start_thread(void *(*fn)(void *))
+/* LinuxJitPlatform>>jitWorkerJoin */
+void jit_worker_join(void)
 {
-    pthread_t local;
-    pthread_t *t;
-    pthread_mutex_init(worker_mutex, (const pthread_mutexattr_t *)NULL);
-    pthread_cond_init(worker_cond, (const pthread_condattr_t *)NULL);
-    memset(&local, 0, sizeof local);
-    t = &local;
-    if (pthread_create(t, (const pthread_attr_t *)NULL, fn, NULL) != 0) {
-        return false;
-    }
-    pthread_detach(*t);
-    return true;
-}
-
-/* LinuxJitPlatform>>jitThreadsAvailable */
-bool jit_threads_available(void)
-{
-    uint64_t local[16];
-    uint64_t *set;
-    long got;
-    int64_t n;
-    long i;
-    memset(&local, 0, sizeof local);
-    set = local;
-    got = syscall(SYS_sched_getaffinity, 0, 128, set);
-    if (got <= 0) {
-        return true;
-    }
-    n = 0;
-    for (i = 0; i <= got / 8 - 1; i++) {
-        n = n + __builtin_popcountll(set[i]);
-    }
-    return n > 1;
+    pthread_join(worker_thread[0], (void **)NULL);
+    pthread_cond_destroy(worker_cond);
+    pthread_mutex_destroy(worker_mutex);
 }
 
 /* LinuxJitPlatform>>jitWorkerLock */
 void jit_worker_lock(void)
 {
     pthread_mutex_lock(worker_mutex);
+}
+
+/* LinuxJitPlatform>>jitWorkerStart: */
+bool jit_worker_start(void *(*fn)(void *))
+{
+    bool r_worker_cpus_available;
+    cpu_set_t local;
+    cpu_set_t *set;
+    if (!({
+    memset(&local, 0, sizeof local);
+    set = &local;
+    r_worker_cpus_available = (sched_getaffinity(0, sizeof(cpu_set_t), set) == 0) && (CPU_COUNT(set) > 1);
+    r_worker_cpus_available; })) {
+        return false;
+    }
+    if (pthread_mutex_init(worker_mutex, (const pthread_mutexattr_t *)NULL) != 0) {
+        return false;
+    }
+    if (pthread_cond_init(worker_cond, (const pthread_condattr_t *)NULL) != 0) {
+        pthread_mutex_destroy(worker_mutex);
+        return false;
+    }
+    if (pthread_create(worker_thread, (const pthread_attr_t *)NULL, fn, NULL) == 0) {
+        return true;
+    }
+    pthread_cond_destroy(worker_cond);
+    pthread_mutex_destroy(worker_mutex);
+    return false;
 }
 
 /* LinuxJitPlatform>>jitWorkerUnlock */

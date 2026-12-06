@@ -20,6 +20,8 @@ videoInit
 	videoOk ifTrue: [^true].
 	sdl setHint: sdl SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE value: '0'.
 	sdl setHint: sdl SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH value: '1'.
+	"macOS goes on scrolling after the fingers leave the trackpad"
+	sdl setHint: sdl SDL_HINT_MAC_SCROLL_MOMENTUM value: '1'.
 	"The image draws the input method's composition (PF_EV_TEXT_EDITING)."
 	sdl setHint: sdl SDL_HINT_IME_IMPLEMENTED_UI value: 'composition'.
 	(sdl init: sdl SDL_INIT_VIDEO) ifFalse: [
@@ -126,6 +128,32 @@ setTitle: win title: title
 	sw := self sdlWindow: win.
 	^sw notNull and: [sdl setWindowTitle: sw title: title]
 !
+setBackground: win rgb: rgb
+	"What the window shows where no frame is drawn (rgb 16rRRGGBB): while it is resized, where the system shows its new size and its new frame at different moments."
+	<export>
+	<var: #rgb type: 'uint32_t'>
+	| sw |
+	sw := self sdlWindow: win.
+	sw isNull ifTrue: [^false].
+	^host setWindowBackground: sw rgb: rgb
+!
+setMinimumSize: win width: w height: h
+	"The window's content is never smaller than w × h points: the system's and the user's resizing keep it."
+	<export>
+	| sw |
+	sw := self sdlWindow: win.
+	sw isNull ifTrue: [^false].
+	^sdl setWindowMinimumSize: sw w: w h: h
+!
+presenting: win width: w height: h
+	"The image is about to present a frame of w × h points (before acquiring its drawable). Where the host sizes a window by its frames (macOS, while it is resized by its edges), the window takes that size now."
+	<export>
+	| sw |
+	sw := self sdlWindow: win.
+	sw isNull ifTrue: [^false].
+	host presenting: sw width: w height: h.
+	^true
+!
 setSize: win width: w height: h
 	"Resize to w × h points; a window that is not resizable keeps the new size fixed."
 	<export>
@@ -186,6 +214,41 @@ presentSurface: win
 	sw := self sdlWindow: win.
 	sw isNull ifTrue: [^false].
 	^sdl updateWindowSurface: sw
+!
+systemTheme
+	"The appearance the system shows: 1 light, 2 dark, 0 if it does not tell."
+	<export>
+	<returns: 'int'>
+	self videoInit ifFalse: [^0].
+	^sdl getSystemTheme
+!
+cornerRadius: win
+	"The radius (points) the system rounds the window's corners with; 0 if square."
+	<export>
+	<returns: 'int'>
+	| sw |
+	sw := self sdlWindow: win.
+	sw isNull ifTrue: [^0].
+	^host desktopWindowCornerRadius: sw
+!
+desktopAreaX: x y: y width: w height: h
+	"The area of the primary display that docked bars (the menu bar, the Dock) leave free, in points from the top left of the screen."
+	<export>
+	<var: #x type: 'int *'>
+	<var: #y type: 'int *'>
+	<var: #w type: 'int *'>
+	<var: #h type: 'int *'>
+	| r |
+	self videoInit ifFalse: [^false].
+	r := self local: 'SDL_Rect'.
+	(sdl getDisplayUsableBounds: sdl getPrimaryDisplay rect: r) ifFalse: [
+		common setError: 'SDL_GetDisplayUsableBounds: %s' with: sdl getError.
+		^false].
+	x value: r x.
+	y value: r y.
+	w value: r w.
+	h value: r h.
+	^true
 !
 setIcon: win pixels: pixels width: w height: h
 	"The window's icon (the Dock's on macOS, the window manager's elsewhere): w × h pixels, 4 bytes each (red, green, blue, alpha; not premultiplied), rows top to bottom."

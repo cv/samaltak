@@ -93,9 +93,7 @@ drawOn: aCanvas
 drawChildrenOn: aCanvas
 	"Draw each visible child translated to its position and clipped to its bounds."
 	self children do: [:child |
-		child isVisible ifTrue: [
-			aCanvas translateBy: child position during: [
-				aCanvas clip: child localBounds during: [child drawRetainedOn: aCanvas]]]]
+		child isVisible ifTrue: [aCanvas drawRetainedChild: child]]
 !
 drawRetainedOn: aCanvas
 	"Draw me (drawOn:), replaying my last drawing if nothing in me changed since and it is valid on aCanvas (Canvas>>replay:)."

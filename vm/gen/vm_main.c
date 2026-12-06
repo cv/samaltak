@@ -10,6 +10,7 @@ static bool headless;
 static uint64_t default_eden(uint64_t max_heap);
 static uint64_t env_mb(const char *name);
 static bool jit_option(char **v, int32_t i, int n);
+static void run_interpreter(void);
 static _Noreturn void vm_main_usage(void);
 
 /* VMMain>>banner */
@@ -178,14 +179,21 @@ int main(int n, char **v)
     if (((ctx & 7) == 0) && ((!(ctx - young_lo < young_hi - young_lo)) && (((*(uint64_t *)ctx) & H_REMEMBERED) == 0))) {
         remember(ctx);
     }
-    interpret();
+    platform_interface_run(run_interpreter);
+    shutdown_worker();
     return 0;
+}
+
+/* VMMain>>runInterpreter */
+static void run_interpreter(void)
+{
+    interpret();
 }
 
 /* VMMain>>usage */
 static void vm_main_usage(void)
 {
-    fputs("usage: samaltak [--max-heap MB] [--eden MB] [--survivor MB] [--tenure-age N] [--jit none|baseline|opt (default)]\n\t[--jit-threshold N] [--jit-osr N] [--jit-opt N] [--jit-flags [-]flag,...] [--jit-cache MB] image [--headless] [arguments...]\n  --eden MB          the young generation's allocation space (default: a 64th of --max-heap, 16 to 64 MB; SAMALTAK_EDEN_MB)\n  --survivor MB      each of its two survivor spaces (default: a quarter of eden; SAMALTAK_SURVIVOR_MB)\n  --tenure-age N     tenure a survivor on its Nth scavenge, 1 to 4; 0 (default): adaptive (SAMALTAK_TENURE_AGE)\n  --jit-threshold N  activations before a method is compiled (0: the first one)\n  --jit-osr N        backward jumps before a running method is compiled and entered\n  --jit-opt N        with --jit opt: entries and backward jumps in compiled code before a method is optimized\n  --jit-flags        ablations: baseline: ic pic mega regs arith fuse float access prims blocks quick\n                     barrier; opt: inline blocks prims unbox calls alloc gvn hoist live ffi-site respec escape;\n                     listings: notes; stress: eager deopt (-name turns one off)\n", stderr);
+    fputs("usage: samaltak [--max-heap MB] [--eden MB] [--survivor MB] [--tenure-age N] [--jit none|baseline|opt (default)]\n\t[--jit-threshold N] [--jit-osr N] [--jit-opt N] [--jit-flags [-]flag,...] [--jit-cache MB] image [--headless] [arguments...]\n  --eden MB          the young generation's allocation space (default: a 64th of --max-heap, 16 to 64 MB; SAMALTAK_EDEN_MB)\n  --survivor MB      each of its two survivor spaces (default: a quarter of eden; SAMALTAK_SURVIVOR_MB)\n  --tenure-age N     tenure a survivor on its Nth scavenge, 1 to 4; 0 (default): adaptive (SAMALTAK_TENURE_AGE)\n  --jit-threshold N  activations before a method is compiled (0: the first one)\n  --jit-osr N        backward jumps before a running method is compiled and entered\n  --jit-opt N        with --jit opt: entries and backward jumps in compiled code before a method is optimized\n  --jit-flags        ablations: baseline: ic pic mega regs arith fuse float access prims blocks quick\n                     barrier; opt: inline blocks prims unbox calls alloc gvn hoist live ffi-site respec escape;\n                     background worker: bg; listings: notes; stress: eager deopt (-name turns one off)\n", stderr);
     exit(64);
 }
 

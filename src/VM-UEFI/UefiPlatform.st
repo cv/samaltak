@@ -40,6 +40,11 @@ wait: timeoutUs
 	machine pollWatched.
 	nic poll
 !
+run: entry
+	<export>
+	<var: #entry type: 'void (*)(void)'>
+	entry call
+!
 shutdown
 	<export>
 !

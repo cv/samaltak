@@ -2,15 +2,20 @@
 # Compile speed of Samaltak's two JITs and of Pharo 14's Cog, on the same corpus and in the AWFY first iterations
 # (docs/benchmarks.md, Compile speed). Rounds are fresh VM processes, interleaved, each started on a quiet machine.
 # usage: compile-speed.sh [corpus|awfy|all] [-n rounds] [-a awfy-rounds] [-o results-file]
+#   VMARGS and PHARO_VMARGS: simple whitespace-separated VM flags for both phases.
+#   OPTFLAGS: corpus opt --jit-flags (default eager; e.g. eager,-bg).
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 DIR=$ROOT/vm/tests/bench
 AW=$DIR/awfy
 VM=${VM:-$ROOT/vm/build/samaltak}
 IMAGE=${IMAGE:-$ROOT/build/samaltak.image}
+VMARGS=${VMARGS:-}
 if [ "$(uname -s)" = Darwin ]; then PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/Pharo.app/Contents/MacOS/Pharo; else PHARO_LAUNCHER=$HOME/.cache/pharo14/vm/pharo; fi
 PHARO_VM=${PHARO_VM:-$PHARO_LAUNCHER}
 PHARO_IMAGE=${PHARO_IMAGE:-$HOME/.cache/pharo14/bench.image}
+PHARO_VMARGS=${PHARO_VMARGS:-}
+OPTFLAGS=${OPTFLAGS:-eager}
 FILES="'Core' 'Bounce' 'CD' 'DeltaBlue' 'Havlak' 'Json' 'List' 'Mandelbrot' 'NBody' 'Permute' 'Queens' 'Richards' 'Sieve' 'Storage' 'Towers'"
 WHAT=all ROUNDS=30 AWFY_ROUNDS=5 OUT=
 case ${1:-} in corpus|awfy|all) WHAT=$1; shift ;; esac
@@ -42,7 +47,7 @@ for f in "$AW"/*.st; do awk -f "$DIR/pharo14.awk" "$f" > "$PDIR/awfy/${f##*/}"; 
 quiet() {
     t=0
     while :; do
-        load=$(sysctl -n vm.loadavg | awk '{print $2}')
+        load=$( (sysctl -n vm.loadavg 2>/dev/null || cat /proc/loadavg) | tr -d '{}' | awk '{print $1}')
         [ "$(awk "BEGIN {print ($load <= 3)}")" = 1 ] && return 0
         [ $t -ge 1800 ] && { echo "machine not quiet (load $load)" >&2; exit 1; }
         sleep 5
@@ -87,10 +92,10 @@ EOF
 round() {
     quiet
     case $2 in
-    baseline) "$VM" --jit baseline "$IMAGE" --headless --eval "$(samaltak_expr "$1")" ;;
-    opt) "$VM" --jit opt --jit-flags eager "$IMAGE" --headless --eval "$(samaltak_expr "$1")" ;;
+    baseline) "$VM" $VMARGS --jit baseline "$IMAGE" --headless --eval "$(samaltak_expr "$1")" ;;
+    opt) "$VM" $VMARGS --jit opt --jit-flags "$OPTFLAGS" "$IMAGE" --headless --eval "$(samaltak_expr "$1")" ;;
     cog) for f in Probes Pharo; do awk -f "$DIR/pharo14.awk" "$1/$f.st" > "$PDIR/$f.st"; done
-        (cd "$PDIR" && "$PHARO_VM" --headless --codeSize=32M bench.image eval "$(pharo_expr "$PDIR")") ;;
+        (cd "$PDIR" && "$PHARO_VM" --headless --codeSize=32M $PHARO_VMARGS bench.image eval "$(pharo_expr "$PDIR")") ;;
     esac > "$3" 2>&1
     grep -q "done" "$3" && ! grep -q ERROR "$3" || { echo "FAILED round $2 ($3):" >&2; grep -v -E '^(probe|method|stat),' "$3" | head -20 >&2; exit 1; }
 }
@@ -118,18 +123,21 @@ awfy() {
     i=1
     while [ $i -le "$AWFY_ROUNDS" ]; do
         quiet
-        "$DIR/awfy.sh" -n 1 --vm-args '--jit baseline' -o "$AWRAW/baseline-$i.out" >/dev/null || exit 1
+        "$DIR/awfy.sh" -n 1 --vm "$VM" --image "$IMAGE" \
+            --vm-args "${VMARGS:+$VMARGS }--jit baseline" -o "$AWRAW/baseline-$i.out" >/dev/null || exit 1
         quiet
-        "$DIR/awfy.sh" -n 1 --vm-args '--jit opt' -o "$AWRAW/opt-$i.out" >/dev/null || exit 1
+        "$DIR/awfy.sh" -n 1 --vm "$VM" --image "$IMAGE" \
+            --vm-args "${VMARGS:+$VMARGS }--jit opt" -o "$AWRAW/opt-$i.out" >/dev/null || exit 1
         quiet
-        "$DIR/awfy.sh" --pharo -n 1 -o "$AWRAW/cog-$i.out" >/dev/null || exit 1
+        "$DIR/awfy.sh" --pharo -n 1 --vm "$PHARO_VM" --image "$PHARO_IMAGE" \
+            --vm-args "$PHARO_VMARGS" -o "$AWRAW/cog-$i.out" >/dev/null || exit 1
         i=$((i + 1))
     done
     python3 "$DIR/compile_speed.py" report-awfy "$AWRAW"/*.out
 }
 
 {
-    echo "# compile-speed $(date '+%Y-%m-%d %H:%M') vm=$VM image=$IMAGE rounds=$ROUNDS awfy-rounds=$AWFY_ROUNDS"
+    echo "# compile-speed $(date '+%Y-%m-%d %H:%M') vm=$VM image=$IMAGE vm-args='$VMARGS' pharo=$PHARO_VM pharo-args='$PHARO_VMARGS' opt-flags=$OPTFLAGS rounds=$ROUNDS awfy-rounds=$AWFY_ROUNDS"
     case $WHAT in corpus|all) corpus ;; esac
     case $WHAT in awfy|all) awfy ;; esac
 } | if [ -n "$OUT" ]; then tee "$OUT"; else cat; fi

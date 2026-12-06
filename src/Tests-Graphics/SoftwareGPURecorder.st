@@ -40,6 +40,12 @@ window: window icon: aByteArray width: w
 !
 window: window textInputAreaX: x y: y width: w height: h cursor: cursorX
 !
+window: window minimumWidth: w height: h
+	"One window of a fixed size."
+	^false
+!
+window: window presentingWidth: w height: h
+!
 showWindow: window
 !
 hideWindow: window

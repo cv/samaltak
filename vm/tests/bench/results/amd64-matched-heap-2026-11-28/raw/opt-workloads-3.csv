@@ -1,0 +1,14 @@
+# awfy 2026-11-28 11:27 vm=/workspace/repo/vm/build/samaltak image=/workspace/repo/build/samaltak.image vm-args='--max-heap 256 --eden 16 --jit opt' iterations=1
+# run Recompile inner=3
+Recompile,1,237834
+# stats Recompile scavenges=1 fullGCs=0 scavengeMicroseconds=745 fullGCMicroseconds=0 oldBytesUsed=0 oldBudget=0 edenBytes=0 bytesAllocated=22977720 rememberedSetSize=-2 processSwitches=442 bytesTenured=0 weakSlotsCleared=0 contextsMaterialized=2586 frameFlushes=442 jitMethodsCompiled=254 jitBytecodesCompiled=12387 jitCompileMicroseconds=150542 jitCodeBytes=3205840 jitCacheFlushes=0 jitEntries=5893 jitExits=4125 jitResumes=5632 jitOsrEntries=14 jitCompileFailures=1 jitInlineCacheMisses=13327 jitInlineCacheLinks=10324 jitPolymorphicCaches=719 jitMegamorphicSites=87 jitBlockCacheMisses=467 jitPrimitiveCalls=12586 jitFrameWalks=36344 optMethodsCompiled=196 optBytecodesCompiled=10907 optCompileMicroseconds=150246 optCodeBytes=3126224 optDeoptimizations=26 optOsrEntries=68 optInvalidations=26 optCompileFailures=5 optRuntimeSends=3 tenureAge=0 cpuTimeReconciles=378 timerArms=137 optBackgroundQueued=22 optBackgroundInstalled=18 optBackgroundDiscarded=4
+# total Recompile 237834 us
+# process Recompile wall_us=348787 peak_rss_kib=125856
+# run TextRendering inner=200
+TextRendering,1,96569
+# stats TextRendering scavenges=12 fullGCs=0 scavengeMicroseconds=1601 fullGCMicroseconds=0 oldBytesUsed=1174472 oldBudget=0 edenBytes=0 bytesAllocated=205184544 rememberedSetSize=-10 processSwitches=942 bytesTenured=1174472 weakSlotsCleared=0 contextsMaterialized=2948 frameFlushes=942 jitMethodsCompiled=117 jitBytecodesCompiled=6845 jitCompileMicroseconds=29245 jitCodeBytes=836808 jitCacheFlushes=0 jitEntries=3619 jitExits=3452 jitResumes=3201 jitOsrEntries=53 jitCompileFailures=0 jitInlineCacheMisses=646 jitInlineCacheLinks=529 jitPolymorphicCaches=12 jitMegamorphicSites=0 jitBlockCacheMisses=25 jitPrimitiveCalls=855766 jitFrameWalks=20827 optMethodsCompiled=33 optBytecodesCompiled=4557 optCompileMicroseconds=28641 optCodeBytes=694000 optDeoptimizations=4 optOsrEntries=223 optInvalidations=4 optCompileFailures=0 optRuntimeSends=0 tenureAge=0 cpuTimeReconciles=327 timerArms=78 optBackgroundQueued=4 optBackgroundInstalled=4 optBackgroundDiscarded=1
+# total TextRendering 96569 us
+# process TextRendering wall_us=198515 peak_rss_kib=116888
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Recompile               1      237.8      237.8      237.8
+# TextRendering           1       96.6       96.6       96.6

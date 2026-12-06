@@ -1,5 +1,5 @@
 OptModule subclass: #OptIR
-	instanceVariableNames: 'optNodes optNodeCount optBlocks optBlockCount optEdges optEdgeCount optOperands optOperandCount optStates optStateCount optActs optActCount optFull optCurAct optCurPc optOsrEntry optOsrState optOsrNumbers optOsrFloats optOsrInts optFbKeys optFbVals optFbStamps optFbStamp optFbCount optConstCls optSnapNodes optClsSmallint optClsChar optClsSmallfloat'
+	instanceVariableNames: 'optNodes optNodeCount optBlocks optBlockCount optEdges optEdgeCount optOperands optOperandCount optStates optStateCount optActs optActCount optFull optCurAct optCurPc optOsrEntry optOsrState optOsrNumbers optOsrFloats optOsrInts optPassUnbox optPassGvn optPassHoist optFbKeys optFbVals optFbStamps optFbStamp optConstClasses optSnapNodes optClsSmallint optClsChar optClsSmallfloat'
 	classVariableNames: 'OPT_FB_SNAP'
 	package: 'VM-Jit'!
 
@@ -14,79 +14,110 @@ declarations
 		(optStates 'OptState[OPT_MAX_STATES]') (optStateCount int32_t)
 		(optActs 'OptAct[OPT_MAX_ACTS]') (optActCount int32_t)
 		(optFull bool) (optCurAct int32_t) (optCurPc int32_t) (optOsrEntry int32_t) (optOsrState int32_t) (optOsrNumbers uint64_t) (optOsrFloats uint64_t) (optOsrInts uint64_t)
-		(optFbKeys 'int64_t[OPT_FB_SNAP]') (optFbVals 'uint32_t[OPT_FB_SNAP]') (optFbStamps 'uint32_t[OPT_FB_SNAP]') (optFbStamp uint32_t) (optFbCount int32_t)
-		(optConstCls 'oop[OPT_MAX_NODES]') (optSnapNodes int32_t) (optClsSmallint oop) (optClsChar oop) (optClsSmallfloat oop))
+		(optPassUnbox bool) (optPassGvn bool) (optPassHoist bool)
+		(optFbKeys 'uint64_t[OPT_FB_SNAP]') (optFbVals 'uint32_t[OPT_FB_SNAP]') (optFbStamps 'uint32_t[OPT_FB_SNAP]') (optFbStamp uint32_t)
+		(optConstClasses 'oop[OPT_MAX_NODES]') (optSnapNodes int32_t) (optClsSmallint oop) (optClsChar oop) (optClsSmallfloat oop))
 !
 initialize
-	OPT_FB_SNAP := 16384
+	"Power of two; at least twice the sum of the node and state limits."
+	OPT_FB_SNAP := 65536
 ! !
 
-!OptIR methodsFor: 'snapshot'!
-snapshot
-	"What the passes read of the heap and of the type feedback, read now, after building (OptRuntime>>frontEnd:): the profile bits at the bytecode of every node and frame state, the class of every constant, the immediates' classes. The passes and the register allocator then touch nothing but the IR, so they may run on the helper thread (docs/jit.md, Background compilation)."
+!OptIR methodsFor: 'snapshotting'!
+hasBoundForeignCall
 	<function>
+	0 to: optNodeCount - 1 do: [:n |
+		(((optNodes + n) flags bitAnd: NF_BOUNDFFI) ~= 0) ifTrue: [^true]].
+	^false
+!
+snapshotPassInputsUnbox: unbox
+	"After a successful build, on the VM thread. Passes copy origins from existing nodes and states, so feedback is keyed by origin rather than by mutable IR position."
+	<function>
+	<var: #unbox type: 'bool'>
 	| nd st |
+	optPassUnbox := unbox and: [runtime flag: runtime unboxFlag].
+	optPassGvn := runtime flag: runtime gvnFlag.
+	optPassHoist := runtime flag: runtime hoistFlag.
 	optClsSmallint := memory clsSmallint.
 	optClsChar := memory clsChar.
 	optClsSmallfloat := memory clsSmallfloat.
-	"a new stamp empties the table"
 	optFbStamp := optFbStamp + 1.
 	optFbStamp = 0 ifTrue: [
 		libc memset: optFbStamps value: 0 size: 4 * OPT_FB_SNAP.
 		optFbStamp := 1].
-	optFbCount := 0.
-	0 to: optNodeCount - 1 do: [:n |
-		nd := optNodes + n.
-		optConstCls at: n put: ((nd op asInt32 = O_CONST and: [nd rep asInt32 = R_OOP]) ifTrue: [self classOf: nd aux asUInt64] ifFalse: [0]).
-		(nd bcact >= 0 and: [nd bcact < optActCount]) ifTrue: [self snapFlags: nd bcact pc: nd bcpc]].
-	0 to: optStateCount - 1 do: [:s |
-		st := optStates + s.
-		(st act >= 0 and: [st act < optActCount]) ifTrue: [self snapFlags: st act pc: st pc]].
-	optSnapNodes := optNodeCount
+	optSnapNodes := optNodeCount.
+	optPassHoist ifTrue: [
+		0 to: optNodeCount - 1 do: [:n |
+			nd := optNodes + n.
+			(nd op asInt32 = O_CONST and: [nd rep asInt32 = R_OOP and: [self isPtr: nd aux asUInt64]]) ifTrue: [
+				optConstClasses at: n put: (self rawClass: nd aux asUInt64)].
+			self snapshotFeedbackAt: nd bcact pc: nd bcpc]].
+	(optPassUnbox or: [optPassHoist]) ifTrue: [
+		0 to: optStateCount - 1 do: [:s |
+			st := optStates + s.
+			self snapshotFeedbackAt: st act pc: st pc]]
 !
-fbKey: a pc: pc
-	^((a asInt64 << 32) bitOr: (pc asInt64 bitAnd: 16rFFFFFFFF)) + 1
-!
-fbSlot: key
-	"The slot of key in the snapshot's table, or the free one where it goes."
-	| i |
-	i := ((key asUInt64 * 16r5851F42D4C957F2D asUInt64) >> 50) asInt32 bitAnd: OPT_FB_SNAP - 1.
-	[(optFbStamps at: i) = optFbStamp and: [(optFbKeys at: i) ~= key]] whileTrue: [i := (i + 1) bitAnd: OPT_FB_SNAP - 1].
-	^i
-!
-snapFlags: a pc: pc
+snapshotFeedbackAt: a pc: pc
+	<function>
+	<var: #a type: 'int32_t'>
+	<var: #pc type: 'int32_t'>
 	| key i |
-	key := self fbKey: a pc: pc.
-	i := self fbSlot: key.
+	(a < 0 or: [a >= optActCount]) ifTrue: [^self].
+	key := self feedbackKeyAt: a pc: pc.
+	i := self feedbackSlotFor: key.
 	(optFbStamps at: i) = optFbStamp ifTrue: [^self].
-	optFbCount >= ((OPT_FB_SNAP quo: 4) * 3) ifTrue: [^self].
 	optFbStamps at: i put: optFbStamp.
 	optFbKeys at: i put: key.
-	optFbVals at: i put: (feedback flagsAt: (optActs + a) method pc: pc).
-	optFbCount := optFbCount + 1
+	optFbVals at: i put: (feedback deoptFlagsAt: (optActs + a) method pc: pc)
+! !
+
+!OptIR methodsFor: 'pass inputs'!
+feedbackKeyAt: a pc: pc
+	^(a asUInt64 << 32) bitOr: pc asUInt32 asUInt64
 !
-flagsAtAct: a pc: pc
-	"The type feedback's profile bits (JitFeedback>>flagsAt:pc:) at act a's pc when the IR was built; every bit (assume nothing) if the snapshot has none."
+feedbackSlotFor: key
+	<function>
+	<var: #key type: 'uint64_t'>
+	| i |
+	i := ((key * 16r5851F42D4C957F2D asUInt64 >> 48) asInt32) bitAnd: OPT_FB_SNAP - 1.
+	[(optFbStamps at: i) = optFbStamp and: [(optFbKeys at: i) ~= key]] whileTrue: [
+		i := (i + 1) bitAnd: OPT_FB_SNAP - 1].
+	^i
+!
+passFlagsAt: a pc: pc
+	"Missing origin: do not speculate. A recorded site with no feedback has zero bits."
+	<function>
 	<returns: 'uint32_t'>
 	| i |
-	i := self fbSlot: (self fbKey: a pc: pc).
+	i := self feedbackSlotFor: (self feedbackKeyAt: a pc: pc).
 	(optFbStamps at: i) = optFbStamp ifTrue: [^optFbVals at: i].
 	^16rFFFFFFFF asUInt32
 !
-constClassOf: n
-	"The class of constant n (an object), as the snapshot has it; for a constant the passes made since, an immediate's, else 0 (unknown)."
-	<returns: 'oop'>
-	| v |
-	n < optSnapNodes ifTrue: [^optConstCls at: n].
-	v := (optNodes + n) aux asUInt64.
-	(optNodes + n) rep asInt32 = R_OOP ifFalse: [^0].
-	(v bitAnd: 1) ~= 0 ifTrue: [^optClsSmallint].
-	(v bitAnd: 7) = 2 ifTrue: [^optClsChar].
-	(v bitAnd: 7) = 4 ifTrue: [^optClsSmallfloat].
-	^0
+passUnbox
+	^optPassUnbox
+!
+passGvn
+	^optPassGvn
+!
+passHoist
+	^optPassHoist
 !
 smallFloatClass
 	^optClsSmallfloat
+!
+constantClass: n
+	"Use the snapshot for heap constants. A pass can synthesize immediate constants."
+	<function>
+	<returns: 'oop'>
+	| nd v |
+	nd := optNodes + n.
+	nd rep asInt32 = R_OOP ifFalse: [^0].
+	v := nd aux asUInt64.
+	(self isInt: v) ifTrue: [^optClsSmallint].
+	(v bitAnd: 7) = 2 ifTrue: [^optClsChar].
+	(v bitAnd: 7) = 4 ifTrue: [^optClsSmallfloat].
+	(optPassHoist and: [n < optSnapNodes and: [self isPtr: v]]) ifTrue: [^optConstClasses at: n].
+	^0
 ! !
 
 !OptIR methodsFor: 'accessing'!
@@ -525,10 +556,17 @@ fields
 
 !OptIR methodsFor: 'memory'!
 release
-	"Give back the pages of my node, block, edge and operand arrays (each compile starts them anew)."
+	"Give back scratch pages (each compile starts them anew)."
 	<function>
 	gc releasePages: optNodes size: (self sizeof: 'OptNode') * OPT_MAX_NODES.
 	gc releasePages: optBlocks size: (self sizeof: 'OptBlock') * OPT_MAX_BLOCKS.
 	gc releasePages: optEdges size: (self sizeof: 'OptEdge') * OPT_MAX_EDGES.
-	gc releasePages: optOperands size: 4 * OPT_MAX_OPERANDS
+	gc releasePages: optOperands size: 4 * OPT_MAX_OPERANDS.
+	optFbStamp = 0 ifTrue: [^self].
+	gc releasePages: optConstClasses size: 8 * OPT_MAX_NODES.
+	gc releasePages: optFbKeys size: 8 * OPT_FB_SNAP.
+	gc releasePages: optFbVals size: 4 * OPT_FB_SNAP.
+	gc releasePages: optFbStamps size: 4 * OPT_FB_SNAP.
+	"Clear all stamps at the next capture, including on hosts retaining discarded pages."
+	optFbStamp := 16rFFFFFFFF asUInt32
 ! !

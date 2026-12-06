@@ -94,9 +94,21 @@ exit_checked_raw_bytes:;
 static bool ffi_borrow_slice(oop slice, uint64_t *out, uint64_t *length)
 {
     bool r_checked_slice;
+    uint64_t r_element;
+    uint64_t v;
+    uint64_t r_follow;
+    uint64_t p;
     uint64_t bytes;
     int32_t fmt;
+    uint64_t r_element_2;
+    uint64_t v_2;
+    uint64_t r_follow_2;
+    uint64_t p_2;
     uint64_t offset_oop;
+    uint64_t r_element_3;
+    uint64_t v_3;
+    uint64_t r_follow_3;
+    uint64_t p_3;
     uint64_t length_oop;
     int64_t start;
     int64_t len;
@@ -110,7 +122,19 @@ static bool ffi_borrow_slice(oop slice, uint64_t *out, uint64_t *length)
         r_checked_slice = false;
         goto exit_checked_slice;
     }
-    bytes = *(uint64_t *)(slice + 16 + 0);
+    bytes = ({
+    v = *(uint64_t *)(slice + 16 + 0);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v = ({
+    p = v;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_element = v;
+    r_element; });
     if ((bytes == 0) || ((!((bytes & 7) == 0)) || (*(uint64_t *)(bytes + 8) != cls_bytearray))) {
         r_checked_slice = false;
         goto exit_checked_slice;
@@ -120,8 +144,32 @@ static bool ffi_borrow_slice(oop slice, uint64_t *out, uint64_t *length)
         r_checked_slice = false;
         goto exit_checked_slice;
     }
-    offset_oop = *(uint64_t *)(slice + 16 + 8);
-    length_oop = *(uint64_t *)(slice + 16 + 16);
+    offset_oop = ({
+    v_2 = *(uint64_t *)(slice + 16 + 8);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v_2 = ({
+    p_2 = v_2;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_element_2 = v_2;
+    r_element_2; });
+    length_oop = ({
+    v_3 = *(uint64_t *)(slice + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v_3 = ({
+    p_3 = v_3;
+    while (((p_3 & 7) == 0) && (((*(uint64_t *)(p_3 + 8)) & FWD_TAG) != 0)) {
+        p_3 = (*(uint64_t *)(p_3 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_3;
+    r_follow_3; });
+    }
+    r_element_3 = v_3;
+    r_element_3; });
     if (!(((offset_oop & 1) != 0) && ((length_oop & 1) != 0))) {
         r_checked_slice = false;
         goto exit_checked_slice;
@@ -188,9 +236,21 @@ exit_checked_raw_bytes:;
 static bool ffi_borrow_writable_slice(oop slice, uint64_t *out, uint64_t *length)
 {
     bool r_checked_slice;
+    uint64_t r_element;
+    uint64_t v;
+    uint64_t r_follow;
+    uint64_t p;
     uint64_t bytes;
     int32_t fmt;
+    uint64_t r_element_2;
+    uint64_t v_2;
+    uint64_t r_follow_2;
+    uint64_t p_2;
     uint64_t offset_oop;
+    uint64_t r_element_3;
+    uint64_t v_3;
+    uint64_t r_follow_3;
+    uint64_t p_3;
     uint64_t length_oop;
     int64_t start;
     int64_t len;
@@ -204,7 +264,19 @@ static bool ffi_borrow_writable_slice(oop slice, uint64_t *out, uint64_t *length
         r_checked_slice = false;
         goto exit_checked_slice;
     }
-    bytes = *(uint64_t *)(slice + 16 + 0);
+    bytes = ({
+    v = *(uint64_t *)(slice + 16 + 0);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v = ({
+    p = v;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
+    }
+    r_follow = p;
+    r_follow; });
+    }
+    r_element = v;
+    r_element; });
     if ((bytes == 0) || ((!((bytes & 7) == 0)) || (*(uint64_t *)(bytes + 8) != cls_bytearray))) {
         r_checked_slice = false;
         goto exit_checked_slice;
@@ -218,8 +290,32 @@ static bool ffi_borrow_writable_slice(oop slice, uint64_t *out, uint64_t *length
         r_checked_slice = false;
         goto exit_checked_slice;
     }
-    offset_oop = *(uint64_t *)(slice + 16 + 8);
-    length_oop = *(uint64_t *)(slice + 16 + 16);
+    offset_oop = ({
+    v_2 = *(uint64_t *)(slice + 16 + 8);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v_2 = ({
+    p_2 = v_2;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_2 = p_2;
+    r_follow_2; });
+    }
+    r_element_2 = v_2;
+    r_element_2; });
+    length_oop = ({
+    v_3 = *(uint64_t *)(slice + 16 + 16);
+    if (__builtin_expect(young_forwarders + old_forwarders != 0, 0)) {
+        v_3 = ({
+    p_3 = v_3;
+    while (((p_3 & 7) == 0) && (((*(uint64_t *)(p_3 + 8)) & FWD_TAG) != 0)) {
+        p_3 = (*(uint64_t *)(p_3 + 8)) & 18446744073709551609ULL;
+    }
+    r_follow_3 = p_3;
+    r_follow_3; });
+    }
+    r_element_3 = v_3;
+    r_element_3; });
     if (!(((offset_oop & 1) != 0) && ((length_oop & 1) != 0))) {
         r_checked_slice = false;
         goto exit_checked_slice;

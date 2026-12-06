@@ -26,6 +26,7 @@ next
 !
 nextOrNil
 	"Answer the first item, or nil if the queue is empty (never waits)."
+	items isEmpty ifTrue: [^nil].
 	^accessProtect critical: [
 		items isEmpty
 			ifTrue: [nil]
@@ -35,13 +36,14 @@ nextOrNil
 !
 peek
 	"Answer the first item without removing it, or nil."
+	items isEmpty ifTrue: [^nil].
 	^accessProtect critical: [items isEmpty ifTrue: [nil] ifFalse: [items first]]
 !
 size
-	^accessProtect critical: [items size]
+	^items size
 !
 isEmpty
-	^accessProtect critical: [items isEmpty]
+	^items isEmpty
 !
 flush
 	"Remove all items."

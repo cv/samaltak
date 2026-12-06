@@ -1,5 +1,5 @@
 Object subclass: #Layer
-	instanceVariableNames: 'surface contentList chromeList renderedContent renderedChrome pixelExtent offset scale opacity animations needsRender clearColor chromeKey renderedExtent waitingSince contentStamps chromeStamps lastDamage'
+	instanceVariableNames: 'surface contentList chromeList renderedContent renderedChrome renderingContent pixelExtent offset scale opacity animations needsRender clearColor chromeKey renderedExtent waitingSince contentStamps chromeStamps lastDamage'
 	classVariableNames: ''
 	package: 'UI-Windows'!
 
@@ -29,6 +29,9 @@ contentList
 contentList: aDisplayList
 	"Publish a new frozen DisplayList (any Process); the Compositor renders what it changed (needsRender)."
 	contentList := aDisplayList
+!
+renderingContent
+	^renderingContent
 !
 chromeList
 	^chromeList
@@ -160,10 +163,15 @@ renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandB
 !
 renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandBuffer differ: aDisplayListDiffOrNil
 	"Render my lists for a frame of aPoint points at aNumber device pixels per point: only what they changed when aDisplayListDiffOrNil (the Compositor's) finds that little, else all of them. Answer lastDamage (layer.render while StageTimes measures, with the bytes drawn; the diff in it also as layer.diff)."
-	| pixels list s t old region scissors |
+	| pw ph pixels list s t old region scissors |
 	s := StageTimes current.
 	s isNil ifFalse: [t := Time microsecondClockValue].
-	pixels := (aPoint x * aNumber) ceiling @ (aPoint y * aNumber) ceiling.
+	pw := (aPoint x * aNumber) ceiling.
+	ph := (aPoint y * aNumber) ceiling.
+	"the same Point when the size did not change: no allocation"
+	pixels := (pixelExtent notNil and: [pixelExtent x = pw and: [pixelExtent y = ph]])
+		ifTrue: [pixelExtent]
+		ifFalse: [pw @ ph].
 	old := surface.
 	self ensureSurface: pixels scale: aNumber.
 	list := contentList ifNil: [(Canvas extent: aPoint scale: aNumber) displayList].
@@ -171,7 +179,8 @@ renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandB
 		s isNil ifFalse: [d := Time microsecondClockValue].
 		region := self damageFor: list pixels: pixels differ: aDisplayListDiffOrNil.
 		s isNil ifFalse: [s add: #'layer.diff' since: d bytes: 0]].
-	region isNil
+	renderingContent := list.
+	[region isNil
 		ifTrue: [
 			aRenderer render: list into: surface texture clear: self clearColorOrPaper commandBuffer: aCommandBuffer.
 			chromeList isNil ifFalse: [
@@ -182,13 +191,15 @@ renderExtent: aPoint scale: aNumber renderer: aRenderer commandBuffer: aCommandB
 				aRenderer fill: scissors color: self clearColorOrPaper into: surface texture commandBuffer: aCommandBuffer.
 				aRenderer render: list into: surface texture clear: nil commandBuffer: aCommandBuffer within: scissors.
 				chromeList isNil ifFalse: [
-					aRenderer render: chromeList into: surface texture clear: nil commandBuffer: aCommandBuffer within: scissors]]].
+					aRenderer render: chromeList into: surface texture clear: nil commandBuffer: aCommandBuffer within: scissors]]]]
+		ensure: [renderingContent := nil].
 	contentStamps := DisplayListDiff stampsOf: list.
 	chromeStamps := DisplayListDiff stampsOf: chromeList.
 	lastDamage := region.
 	pixelExtent := pixels.
 	renderedExtent := aPoint.
-	renderedContent := contentList.
+	"what was rendered (the window may have published another meanwhile)"
+	renderedContent := contentList isNil ifFalse: [list].
 	renderedChrome := chromeList.
 	needsRender := false.
 	s isNil ifFalse: [s add: #'layer.render' since: t bytes: (region isNil ifTrue: [pixels x * pixels y] ifFalse: [region area]) * 4].

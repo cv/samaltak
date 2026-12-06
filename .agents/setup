@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# pi-orb setup hook: what `make` (VM and image) needs on Debian bookworm x86-64.
+# pi-orb setup hook: what `make` (VM and image) needs on Debian bookworm (CI's) or Ubuntu 24.04.
 set -euo pipefail
 
 if command -v sudo >/dev/null 2>&1 && [ "$(id -u)" != 0 ]; then SUDO=sudo; else SUDO=; fi
 
 # shaderc (GLSL -> SPIR-V for SDL_GPU on Vulkan); OpenSSL 3 (TLS); libwayland-client (desktop windows); cmake and ninja build SDL3
 PKGS="libshaderc-dev libssl-dev libwayland-dev cmake ninja-build libvulkan-dev spirv-tools pkg-config git"
-# the UEFI VM (make uefi, docs/uefi.md): a freestanding cross compiler and linker, QEMU and its UEFI firmware
-PKGS="$PKGS clang lld qemu-system-x86 ovmf"
+# the UEFI VM (make uefi, docs/uefi.md): a freestanding cross compiler and linker, QEMU and its UEFI firmware, for
+# this machine's CPU (make uefi's default UEFI_ARCH)
+case "$(uname -m)" in
+    aarch64|arm64) PKGS="$PKGS clang lld qemu-system-arm qemu-efi-aarch64" ;;
+    *) PKGS="$PKGS clang lld qemu-system-x86 ovmf" ;;
+esac
 # the appliance's USB stick (make linux-appliance-usb, tools/linux-appliance/usb.sh): mkfs.ext4 -d, mtools
 PKGS="$PKGS e2fsprogs mtools"
 # what CI's container installs before this hook: compilers, X11 for SDL3 (before it is built), Xvfb and
@@ -20,7 +24,7 @@ if ! dpkg -s $PKGS >/dev/null 2>&1; then
 fi
 command -v node >/dev/null 2>&1 || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs
 
-# bookworm has no SDL3: build once into $HOME (persists), install to /usr/local on every incarnation
+# bookworm and Ubuntu 24.04 have no SDL3: build once into $HOME (persists), install to /usr/local on every incarnation
 SDL=$HOME/src/SDL
 SDL_CONFIG=$SDL/build/include-config-release/build_config/SDL_build_config.h
 if [ -f "$SDL/build/libSDL3.so" ] && ! grep -q '^#define SDL_VIDEO_DRIVER_X11 1' "$SDL_CONFIG" 2>/dev/null; then
@@ -39,14 +43,35 @@ if [ ! -f /usr/local/lib/pkgconfig/sdl3.pc ] || [ ! -e /usr/local/lib/libSDL3.so
 fi
 
 # bookworm's libshaderc.so leaves glslang/SPIRV-Tools symbols undefined and its shaderc.pc
-# says only -lshaderc: shadow it in /usr/local (searched first) with the full link line.
+# says only -lshaderc: shadow it in /usr/local (searched first) with the full link line. Only where shaderc
+# does not link as it is: Ubuntu 24.04's does, and lacks libraries that line names (libOGLCompiler).
 PC=/usr/local/lib/pkgconfig/shaderc.pc
 WANT='Name: shaderc
 Description: shaderc with its static glslang and SPIRV-Tools dependencies (bookworm)
 Version: 2023.2.1
 Libs: -lshaderc_combined -Wl,--start-group -lglslang -lSPIRV -lMachineIndependent -lGenericCodeGen -lOSDependent -lOGLCompiler -lglslang-default-resource-limits -lSPIRV-Tools-opt -lSPIRV-Tools -Wl,--end-group -lstdc++ -lpthread -lm
 Cflags:'
-if [ "$(cat "$PC" 2>/dev/null)" != "$WANT" ]; then
-    $SUDO mkdir -p "${PC%/*}"
-    printf '%s\n' "$WANT" | $SUDO tee "$PC" >/dev/null
+shaderc_links() {
+    local libs dir ok=0
+    libs=$(pkg-config --libs "$1" 2>/dev/null) || return 1
+    dir=$(mktemp -d) || return 1
+    printf '#include <shaderc/shaderc.h>\nint main(void) { shaderc_compiler_release(shaderc_compiler_initialize()); return 0; }\n' > "$dir/t.c"
+    cc "$dir/t.c" -o "$dir/t" $libs >/dev/null 2>&1 || ok=1
+    rm -rf "$dir"
+    return $ok
+}
+if [ ! -e "$PC" ] && [ ! -L "$PC" ]; then
+    if ! shaderc_links shaderc; then
+        $SUDO mkdir -p "${PC%/*}"
+        printf '%s\n' "$WANT" | $SUDO tee "$PC" >/dev/null
+    fi
+elif [ ! -L "$PC" ] && [ -f "$PC" ] && cmp -s "$PC" <(printf '%s\n' "$WANT"); then
+    # Use the package's file directly so the shim cannot shadow the probe.
+    if DISTRO_PC=$(dpkg-query -L "libshaderc-dev:$(dpkg --print-architecture)" | grep '^/.*/pkgconfig/shaderc\.pc$') \
+        && shaderc_links "$DISTRO_PC"; then
+        $SUDO rm "$PC"
+    fi
+elif ! shaderc_links shaderc; then
+    printf 'shaderc does not link. Move %s aside and rerun setup.\n' "$PC" >&2
+    exit 1
 fi

@@ -42,13 +42,13 @@ mapForPerf: path
 	self subclassResponsibility
 ! !
 
-!JitPlatform methodsFor: 'helper thread'!
-jitThreadsAvailable
-	"Whether a helper thread can run beside the VM's thread: the OS has threads and the VM may run on more than one CPU."
+!JitPlatform methodsFor: 'worker'!
+jitWorkerStart: fn
+	<var: #fn type: 'void *(*)(void *)'>
+	<returns: 'bool'>
 	self subclassResponsibility
 !
-jitStartThread: fn
-	"Start a detached thread running fn (a void *(*)(void *), its argument NULL) and make the worker's mutex and condition; answer whether it started."
+jitWorkerJoin
 	self subclassResponsibility
 !
 jitWorkerLock
@@ -58,16 +58,41 @@ jitWorkerUnlock
 	self subclassResponsibility
 !
 jitWorkerWait
-	"With the worker's mutex held: wait for jitWorkerWake (or a spurious wakeup)."
 	self subclassResponsibility
 !
 jitWorkerWake
-	"With the worker's mutex held: wake whoever waits."
 	self subclassResponsibility
 ! !
 
+PosixThreads subclass: #JitWorkerLib
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'VM-Jit'!
+
+!JitWorkerLib methodsFor: 'worker'!
+join: t result: out
+	<c: 'int pthread_join(pthread_t t, void **out)'>
+	^self error: 'not simulated'
+!
+mutexDestroy: m
+	<c: 'int pthread_mutex_destroy(pthread_mutex_t *m)'>
+	^self error: 'not simulated'
+!
+condDestroy: c
+	<c: 'int pthread_cond_destroy(pthread_cond_t *c)'>
+	^self error: 'not simulated'
+!
+onlineCPUs
+	<cMacro: 'int _SC_NPROCESSORS_ONLN'>
+	^0
+!
+sysconf: n
+	<c: 'long sysconf(int n)'>
+	^self error: 'not simulated'
+! !
+
 JitPlatform subclass: #DarwinJitPlatform
-	instanceVariableNames: 'darwin posixThreads workerMutex workerCond cache jitMapping jitMappingAttempted'
+	instanceVariableNames: 'darwin cache jitMapping jitMappingAttempted workerLib workerThread workerMutex workerCond'
 	classVariableNames: ''
 	package: 'VM-Jit'!
 
@@ -75,10 +100,50 @@ DarwinJitPlatform comment: 'One MAP_JIT mapping on macOS (Apple Silicon), with a
 
 !DarwinJitPlatform class methodsFor: 'declaring'!
 declarations
-	^#((darwin DarwinJit) (posixThreads PosixThreads) (workerMutex 'pthread_mutex_t[1]') (workerCond 'pthread_cond_t[1]') (cache CodeCache) (jitMapping 'void *') (jitMappingAttempted bool))
+	^#((darwin DarwinJit) (cache CodeCache) (jitMapping 'void *') (jitMappingAttempted bool) (workerLib JitWorkerLib) (workerThread 'pthread_t[1]') (workerMutex 'pthread_mutex_t[1]') (workerCond 'pthread_cond_t[1]'))
 !
 targetOS
 	^#darwin
+! !
+
+!DarwinJitPlatform methodsFor: 'worker'!
+jitWorkerStart: fn
+	<export>
+	<var: #fn type: 'void *(*)(void *)'>
+	self workerCpusAvailable ifFalse: [^false].
+	(workerLib mutexInit: workerMutex attributes: self null) ~= 0 ifTrue: [^false].
+	(workerLib condInit: workerCond attributes: self null) ~= 0 ifTrue: [
+		workerLib mutexDestroy: workerMutex.
+		^false].
+	(posix pthreadCreate: workerThread attributes: self null start: fn argument: self null) = 0 ifTrue: [^true].
+	workerLib condDestroy: workerCond.
+	workerLib mutexDestroy: workerMutex.
+	^false
+!
+jitWorkerJoin
+	<export>
+	workerLib join: (workerThread at: 0) result: self null.
+	workerLib condDestroy: workerCond.
+	workerLib mutexDestroy: workerMutex
+!
+jitWorkerLock
+	<export>
+	workerLib mutexLock: workerMutex
+!
+jitWorkerUnlock
+	<export>
+	workerLib mutexUnlock: workerMutex
+!
+jitWorkerWait
+	<export>
+	workerLib condWait: workerCond mutex: workerMutex
+!
+jitWorkerWake
+	<export>
+	workerLib condSignal: workerCond
+!
+workerCpusAvailable
+	^self canRunCode and: [(workerLib sysconf: workerLib onlineCPUs) > 1]
 ! !
 
 !DarwinJitPlatform methodsFor: 'region'!
@@ -132,41 +197,8 @@ mapForPerf: path
 	<var: #path type: 'const char *'>
 ! !
 
-!DarwinJitPlatform methodsFor: 'helper thread'!
-jitThreadsAvailable
-	<export>
-	^self canRunCode
-!
-jitStartThread: fn
-	<export>
-	<var: #fn type: 'void *(*)(void *)'>
-	| t |
-	posixThreads mutexInit: workerMutex attributes: self null.
-	posixThreads condInit: workerCond attributes: self null.
-	t := self local: 'pthread_t'.
-	(posix pthreadCreate: t attributes: self null start: fn argument: self null) ~= 0 ifTrue: [^false].
-	posix pthreadDetach: t value.
-	^true
-!
-jitWorkerLock
-	<export>
-	posixThreads mutexLock: workerMutex
-!
-jitWorkerUnlock
-	<export>
-	posixThreads mutexUnlock: workerMutex
-!
-jitWorkerWait
-	<export>
-	posixThreads condWait: workerCond mutex: workerMutex
-!
-jitWorkerWake
-	<export>
-	posixThreads condSignal: workerCond
-! !
-
 JitPlatform subclass: #LinuxJitPlatform
-	instanceVariableNames: 'linux posixThreads workerMutex workerCond'
+	instanceVariableNames: 'linux workerLib workerThread workerMutex workerCond'
 	classVariableNames: ''
 	package: 'VM-Jit'!
 
@@ -174,13 +206,56 @@ LinuxJitPlatform comment: 'The code cache on Linux (arm64): one private read-wri
 
 !LinuxJitPlatform class methodsFor: 'declaring'!
 declarations
-	^#((linux LinuxJit) (posixThreads PosixThreads) (workerMutex 'pthread_mutex_t[1]') (workerCond 'pthread_cond_t[1]'))
+	^#((linux LinuxJit) (workerLib JitWorkerLib) (workerThread 'pthread_t[1]') (workerMutex 'pthread_mutex_t[1]') (workerCond 'pthread_cond_t[1]'))
 !
 targetOS
 	^#linux
 !
 isSimulated
 	^false
+! !
+
+!LinuxJitPlatform methodsFor: 'worker'!
+jitWorkerStart: fn
+	<export>
+	<var: #fn type: 'void *(*)(void *)'>
+	self workerCpusAvailable ifFalse: [^false].
+	(workerLib mutexInit: workerMutex attributes: self null) ~= 0 ifTrue: [^false].
+	(workerLib condInit: workerCond attributes: self null) ~= 0 ifTrue: [
+		workerLib mutexDestroy: workerMutex.
+		^false].
+	(posix pthreadCreate: workerThread attributes: self null start: fn argument: self null) = 0 ifTrue: [^true].
+	workerLib condDestroy: workerCond.
+	workerLib mutexDestroy: workerMutex.
+	^false
+!
+jitWorkerJoin
+	<export>
+	workerLib join: (workerThread at: 0) result: self null.
+	workerLib condDestroy: workerCond.
+	workerLib mutexDestroy: workerMutex
+!
+jitWorkerLock
+	<export>
+	workerLib mutexLock: workerMutex
+!
+jitWorkerUnlock
+	<export>
+	workerLib mutexUnlock: workerMutex
+!
+jitWorkerWait
+	<export>
+	workerLib condWait: workerCond mutex: workerMutex
+!
+jitWorkerWake
+	<export>
+	workerLib condSignal: workerCond
+!
+workerCpusAvailable
+	"Respect process affinity (including taskset); an unknown mask size is a safe synchronous fallback."
+	| set |
+	set := self local: 'cpu_set_t'.
+	^(linux schedGetAffinity: 0 size: (self sizeof: 'cpu_set_t') mask: set) = 0 and: [(linux cpuCount: set) > 1]
 ! !
 
 !LinuxJitPlatform methodsFor: 'region'!
@@ -213,46 +288,6 @@ mapForPerf: path
 	linux close: fd
 ! !
 
-!LinuxJitPlatform methodsFor: 'helper thread'!
-jitThreadsAvailable
-	"Not when the VM is pinned to one CPU (taskset): the helper would only take turns with it."
-	<export>
-	| set got n |
-	set := self local: 'uint64_t[16]'.
-	got := linux syscall: linux SYS_sched_getaffinity pid: 0 size: 128 mask: set.
-	got <= 0 ifTrue: [^true].
-	n := 0.
-	0 to: (got quo: 8) - 1 do: [:i | n := n + (linux popcount: (set at: i))].
-	^n > 1
-!
-jitStartThread: fn
-	<export>
-	<var: #fn type: 'void *(*)(void *)'>
-	| t |
-	posixThreads mutexInit: workerMutex attributes: self null.
-	posixThreads condInit: workerCond attributes: self null.
-	t := self local: 'pthread_t'.
-	(posix pthreadCreate: t attributes: self null start: fn argument: self null) ~= 0 ifTrue: [^false].
-	posix pthreadDetach: t value.
-	^true
-!
-jitWorkerLock
-	<export>
-	posixThreads mutexLock: workerMutex
-!
-jitWorkerUnlock
-	<export>
-	posixThreads mutexUnlock: workerMutex
-!
-jitWorkerWait
-	<export>
-	posixThreads condWait: workerCond mutex: workerMutex
-!
-jitWorkerWake
-	<export>
-	posixThreads condSignal: workerCond
-! !
-
 CLibrary subclass: #LinuxJit
 	instanceVariableNames: ''
 	classVariableNames: ''
@@ -262,7 +297,10 @@ LinuxJit comment: 'The instruction cache maintenance of the code cache on Linux:
 
 !LinuxJit class methodsFor: 'declaring'!
 headers
-	^#('<fcntl.h>' '<unistd.h>' '<sys/syscall.h>')
+	^#('<sched.h>' '<fcntl.h>' '<unistd.h>')
+!
+typedefs
+	^#((cpu_set_t opaque))
 !
 targetOS
 	^#linux
@@ -285,16 +323,11 @@ O_RDONLY
 	<cMacro: 'int O_RDONLY'>
 	^0
 !
-syscall: number pid: pid size: n mask: set
-	"sched_getaffinity without _GNU_SOURCE (the system call: it answers the bytes of the mask it wrote)"
-	<c: 'long syscall(long number, long pid, long n, uint64_t *set)'>
+schedGetAffinity: pid size: n mask: set
+	<c: 'int sched_getaffinity(int pid, size_t n, cpu_set_t *set)'>
 	^self error: 'not simulated'
 !
-SYS_sched_getaffinity
-	<cMacro: 'long SYS_sched_getaffinity'>
-	^204
-!
-popcount: x
-	<c: 'int __builtin_popcountll(unsigned long long x)'>
+cpuCount: set
+	<c: 'int CPU_COUNT(const cpu_set_t *set)'>
 	^self error: 'not simulated'
 ! !

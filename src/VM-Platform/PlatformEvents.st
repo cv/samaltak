@@ -97,7 +97,7 @@ modsOf: m
 translate: e
 	"Queue the pf_event of an SDL event (others, the wake event among them, are ignored)."
 	<function>
-	| ev now age t rec |
+	| ev now age t rec scale |
 	ev := self local: 'pf_event'.
 	now := sdl getTicksNS.
 	age := now > e common timestamp ifTrue: [now - e common timestamp] ifFalse: [0].
@@ -133,8 +133,11 @@ translate: e
 		ev x: mouseX.
 		ev y: mouseY.
 		ev xkind: PF_X_POINT.
-		ev dx: e wheel x.
-		ev dy: e wheel y.
+		"buttonOrKey 1: the deltas are points (a trackpad), else steps"
+		scale := host wheelPointScale.
+		scale > 0.0
+			ifTrue: [ev key: 1. ev dx: e wheel x * scale. ev dy: e wheel y * scale]
+			ifFalse: [ev dx: e wheel x. ev dy: e wheel y].
 		ev window: (windows fromSDLId: e wheel windowID).
 		^self push: ev].
 	(t = sdl SDL_EVENT_KEY_DOWN or: [t = sdl SDL_EVENT_KEY_UP]) ifTrue: [
@@ -185,6 +188,8 @@ translate: e
 			ev window = 0 ifTrue: [^self].
 			t = sdl SDL_EVENT_WINDOW_RESIZED
 				ifTrue: [
+					"the image has the size of a window the host sizes"
+					(host ownsSizeOf: (windows sdlWindow: ev window)) ifTrue: [^self].
 					ev type: PF_EV_WINDOW_RESIZED.
 					ev x: e window data1 asFloat.
 					ev y: e window data2 asFloat]
@@ -206,7 +211,8 @@ pump
 	| e |
 	windows videoInited ifFalse: [^self].
 	e := self local: 'SDL_Event'.
-	sdl pumpEvents.
+	host pumpEvents.
+	host eventsPumped.
 	[(sdl peepEvents: e count: 1 action: sdl SDL_GETEVENT minType: sdl SDL_EVENT_FIRST maxType: sdl SDL_EVENT_LAST) > 0]
 		whileTrue: [self translate: e].
 	lastPumpNs := sdl getTicksNS

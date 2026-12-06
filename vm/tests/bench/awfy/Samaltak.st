@@ -16,6 +16,10 @@ println: aString
 ! !
 
 !AwfyPlatform class methodsFor: 'benchmarking'!
+defineClass: aSymbol instanceVariables: anArray
+	"Define or redefine a subclass of Object in package AWFY."
+	^Object subclass: aSymbol instanceVariableNames: (' ' join: anArray) classVariableNames: '' package: 'AWFY'
+!
 microseconds
 	^Time microsecondClockValue
 !

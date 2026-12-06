@@ -1,5 +1,5 @@
 Object subclass: #SystemMonitorData
-	instanceVariableNames: 'samples serial count lastCounters lastCpu lastTime edenFill span totals totalsFrom named'
+	instanceVariableNames: 'samples serial count lastCounters prevProcs prevTimes prevCount currProcs currTimes currCount pairsBuffer lastTime edenFill span totals totalsFrom named namedOld candProcs candTimes'
 	classVariableNames: ''
 	package: 'Tools'!
 
@@ -22,51 +22,112 @@ initialize
 	span := 60000000.
 	totals := IdentityDictionary new.
 	totalsFrom := 1.
-	named := Array new: self class namedCount
+	named := Array new: self class namedCount.
+	namedOld := Array new: self class namedCount.
+	prevProcs := Array new: 32.
+	prevTimes := Array new: 32.
+	prevCount := 0.
+	currProcs := Array new: 32.
+	currTimes := Array new: 32.
+	currCount := 0.
+	pairsBuffer := Array new: 32.
+	candProcs := Array new: 32.
+	candTimes := Array new: 32
 !
 start
 	"Take the baseline, after a scavenge that empties eden (the start of the eden estimate)."
 	| free |
 	free := Smalltalk vm scavenge.
-	lastCounters := Smalltalk vm statistics counters.
+	lastCounters := Smalltalk vm primStatistics.
 	edenFill := ((lastCounters at: 7) - free) max: 0.
-	lastCpu := self cpuNow.
+	self captureCpu.
+	self swapCpuBuffers.
 	lastTime := Time utcMicroseconds
 ! !
 
 !SystemMonitorData methodsFor: 'sampling'!
+captureCpu
+	| n |
+	currProcs isNil ifTrue: [
+		currProcs := Array new: 32.
+		currTimes := Array new: 32.
+		currCount := 0].
+	n := Processor liveProcessesInto: currProcs.
+	[n > currProcs size] whileTrue: [
+		currProcs := Array new: (n * 2 max: 32).
+		currTimes := Array new: currProcs size.
+		n := Processor liveProcessesInto: currProcs].
+	1 to: n do: [:i | currTimes at: i put: (currProcs at: i) cpuMicroseconds].
+	n + 1 to: currCount do: [:i | currProcs at: i put: nil].
+	currCount := n
+!
+swapCpuBuffers
+	| tmpP tmpT tmpC |
+	tmpP := prevProcs. prevProcs := currProcs. currProcs := tmpP.
+	tmpT := prevTimes. prevTimes := currTimes. currTimes := tmpT.
+	tmpC := prevCount. prevCount := currCount. currCount := tmpC
+!
 sample
 	"Take a sample of what happened since the previous one; answer it (nil after a restart: a new baseline). Processes are charged CPU time: idle is the rest of the interval (the VM waiting, or the OS running other threads)."
-	| cpu now counters pairs idleProcess ended sum s delta |
+	| now counters idleProcess pairCount ended sum s slotIndex |
 	lastCounters isNil ifTrue: [self start].
-	cpu := self cpuNow.
-	counters := Smalltalk vm statistics counters.
+	self captureCpu.
+	counters := Smalltalk vm primStatistics.
 	(counters at: 8) < (lastCounters at: 8) ifTrue: [
 		"The VM restarted: its counters start again."
 		self start.
 		^nil].
 	now := Time utcMicroseconds.
 	idleProcess := Processor idleProcess.
-	pairs := OrderedCollection new.
+	pairCount := 0.
 	sum := 0.
-	cpu keysAndValuesDo: [:p :us |
-		delta := us - (lastCpu at: p ifAbsent: [0]).
-		(delta > 0 and: [p ~~ idleProcess]) ifTrue: [pairs add: p; add: delta. sum := sum + delta]].
+	1 to: currCount do: [:i | | p us oldUs dt |
+		p := currProcs at: i.
+		us := currTimes at: i.
+		oldUs := 0.
+		1 to: prevCount do: [:j |
+			(prevProcs at: j) == p ifTrue: [oldUs := prevTimes at: j]].
+		dt := us - oldUs.
+		(dt > 0 and: [p ~~ idleProcess]) ifTrue: [
+			pairCount + 2 > pairsBuffer size ifTrue: [
+				| grown |
+				grown := Array new: pairsBuffer size * 2.
+				grown replaceFrom: 1 to: pairCount with: pairsBuffer startingAt: 1.
+				pairsBuffer := grown].
+			pairsBuffer at: pairCount + 1 put: p.
+			pairsBuffer at: pairCount + 2 put: dt.
+			pairCount := pairCount + 2.
+			sum := sum + dt]].
 	ended := 0.
-	lastCpu keysAndValuesDo: [:p :us | (cpu includesKey: p) ifFalse: [ended := ended + (p cpuTime - us max: 0)]].
-	s := SystemMonitorSample new.
+	1 to: prevCount do: [:i | | p found |
+		p := prevProcs at: i.
+		found := false.
+		1 to: currCount do: [:j | (currProcs at: j) == p ifTrue: [found := true]].
+		found ifFalse: [ended := ended + (p cpuTime - (prevTimes at: i) max: 0)]].
+	count = samples size ifTrue: [self forget: self firstSerial].
+	slotIndex := serial \\ samples size + 1.
+	s := samples at: slotIndex.
+	s isNil ifTrue: [
+		s := SystemMonitorSample new.
+		samples at: slotIndex put: s].
 	s setTime: now interval: now - lastTime.
-	delta := [:i | (counters at: i) - (lastCounters at: i)].
-	s setAllocated: (delta value: 8) scavenges: (delta value: 1) micros: (delta value: 3) fullGCs: (delta value: 2) micros: (delta value: 4).
+	s setAllocated: (counters at: 8) - (lastCounters at: 8)
+		scavenges: (counters at: 1) - (lastCounters at: 1)
+		micros: (counters at: 3) - (lastCounters at: 3)
+		fullGCs: (counters at: 2) - (lastCounters at: 2)
+		micros: (counters at: 4) - (lastCounters at: 4).
 	edenFill := self edenFillAfter: s size: (counters at: 7).
 	s setOld: (counters at: 5) budget: (counters at: 6) edenSize: (counters at: 7) fill: edenFill.
 	"the JIT's compiling is charged to no Process"
-	ended := ended + (delta value: 17).
-	s setCpu: pairs asArray idle: (now - lastTime - sum - ended max: 0) unaccounted: ended.
+	ended := ended + ((counters at: 17) - (lastCounters at: 17)).
+	s setCpuFrom: pairsBuffer count: pairCount idle: (now - lastTime - sum - ended max: 0) unaccounted: ended.
+	1 to: pairCount do: [:i | pairsBuffer at: i put: nil].
 	lastCounters := counters.
-	lastCpu := cpu.
+	self swapCpuBuffers.
 	lastTime := now.
-	self add: s.
+	serial := serial + 1.
+	count := count + 1 min: samples size.
+	self addSampleTotals: s.
 	^s
 !
 cpuNow
@@ -87,16 +148,33 @@ add: aSample
 	serial := serial + 1.
 	count := count + 1 min: samples size.
 	samples at: serial - 1 \\ samples size + 1 put: aSample.
-	aSample processesDo: [:p :us | totals at: p put: (totals at: p ifAbsent: [0]) + us].
+	self addSampleTotals: aSample
+!
+addSampleTotals: aSample
+	| buf n |
+	buf := aSample cpuBuffer.
+	n := aSample cpuCount.
+	1 to: n by: 2 do: [:i | | p us old |
+		p := buf at: i.
+		us := buf at: i + 1.
+		old := totals atOrNil: p.
+		totals at: p put: (old isNil ifTrue: [us] ifFalse: [old + us])].
 	[totalsFrom <= serial and: [(self sampleAt: totalsFrom) time <= (aSample time - span)]]
 		whileTrue: [self forget: totalsFrom]
 !
 forget: aSerial
 	"The sample aSerial leaves the span (or the ring)."
+	| s buf n |
 	aSerial < totalsFrom ifTrue: [^self].
-	(self sampleAt: aSerial) processesDo: [:p :us | | t |
-		t := (totals at: p ifAbsent: [0]) - us.
-		t > 0 ifTrue: [totals at: p put: t] ifFalse: [totals removeKey: p ifAbsent: [nil]]].
+	s := self sampleAt: aSerial.
+	buf := s cpuBuffer.
+	n := s cpuCount.
+	1 to: n by: 2 do: [:i | | p old t |
+		p := buf at: i.
+		old := totals atOrNil: p.
+		old isNil ifFalse: [
+			t := old - (buf at: i + 1).
+			t > 0 ifTrue: [totals at: p put: t] ifFalse: [totals removeKey: p ifAbsent: [nil]]]].
 	totalsFrom := aSerial + 1
 !
 size
@@ -156,8 +234,15 @@ span: microseconds
 	span := microseconds.
 	totals := IdentityDictionary new.
 	totalsFrom := count = 0 ifTrue: [serial + 1] ifFalse: [self serialAtOrAfter: self last time - span + 1].
-	totalsFrom to: serial do: [:i |
-		(self sampleAt: i) processesDo: [:p :us | totals at: p put: (totals at: p ifAbsent: [0]) + us]]
+	totalsFrom to: serial do: [:i | | s buf n |
+		s := self sampleAt: i.
+		buf := s cpuBuffer.
+		n := s cpuCount.
+		1 to: n by: 2 do: [:k | | p us old |
+			p := buf at: k.
+			us := buf at: k + 1.
+			old := totals atOrNil: p.
+			totals at: p put: (old isNil ifTrue: [us] ifFalse: [old + us])]]
 !
 totals
 	"Process -> CPU µs over the span."
@@ -169,20 +254,66 @@ named
 !
 updateNamed
 	"Fill free slots with the busiest Processes over the span; one that is not named takes the slot of the least busy named one when it is busier by 10% and 2% of the busiest, so slots neither flicker nor swap. Answer whether they changed."
-	| old ranked margin rank |
-	old := named copy.
-	rank := [:p | p isNil ifTrue: [-1] ifFalse: [totals at: p ifAbsent: [0]]].
-	1 to: named size do: [:i | ((named at: i) notNil and: [(rank value: (named at: i)) <= 0]) ifTrue: [named at: i put: nil]].
-	ranked := (totals keys asArray reject: [:p | named includes: p]) sort: [:a :b | (rank value: a) > (rank value: b)].
-	margin := (totals inject: 0 into: [:m :us | m max: us]) * 0.02.
-	ranked do: [:p | | free weakest |
-		free := named indexOf: nil.
+	| n maxUs margin candCount changed |
+	n := named size.
+	namedOld isNil ifTrue: [namedOld := Array new: n].
+	1 to: n do: [:i | namedOld at: i put: (named at: i)].
+	1 to: n do: [:i | | p val |
+		p := named at: i.
+		p isNil ifFalse: [
+			val := totals atOrNil: p.
+			(val isNil or: [val <= 0]) ifTrue: [named at: i put: nil]]].
+	maxUs := 0.
+	candCount := 0.
+	totals associationsDo: [:assoc | | p us inNamed |
+		p := assoc key.
+		us := assoc value.
+		us > maxUs ifTrue: [maxUs := us].
+		inNamed := false.
+		1 to: n do: [:i | (named at: i) == p ifTrue: [inNamed := true]].
+		inNamed ifFalse: [
+			candCount = candProcs size ifTrue: [
+				| gp gt |
+				gp := Array new: candProcs size * 2.
+				gt := Array new: candTimes size * 2.
+				gp replaceFrom: 1 to: candCount with: candProcs startingAt: 1.
+				gt replaceFrom: 1 to: candCount with: candTimes startingAt: 1.
+				candProcs := gp.
+				candTimes := gt].
+			candCount := candCount + 1.
+			candProcs at: candCount put: p.
+			candTimes at: candCount put: us]].
+	2 to: candCount do: [:i | | kp kt j |
+		kp := candProcs at: i.
+		kt := candTimes at: i.
+		j := i - 1.
+		[j >= 1 and: [(candTimes at: j) < kt]] whileTrue: [
+			candProcs at: j + 1 put: (candProcs at: j).
+			candTimes at: j + 1 put: (candTimes at: j).
+			j := j - 1].
+		candProcs at: j + 1 put: kp.
+		candTimes at: j + 1 put: kt].
+	margin := maxUs * 0.02.
+	1 to: candCount do: [:ci | | p pt free weakest weakRank |
+		p := candProcs at: ci.
+		pt := candTimes at: ci.
+		free := 0.
+		1 to: n do: [:i | (free = 0 and: [(named at: i) isNil]) ifTrue: [free := i]].
 		free > 0
 			ifTrue: [named at: free put: p]
 			ifFalse: [
-				weakest := (1 to: named size) inject: 1 into: [:m :i | (rank value: (named at: i)) < (rank value: (named at: m)) ifTrue: [i] ifFalse: [m]].
-				(rank value: p) > ((rank value: (named at: weakest)) * 1.1 + margin) ifTrue: [named at: weakest put: p]]].
-	^named ~= old
+				weakest := 1.
+				weakRank := (totals atOrNil: (named at: 1)) ifNil: [0].
+				2 to: n do: [:i | | r |
+					r := (totals atOrNil: (named at: i)) ifNil: [0].
+					r < weakRank ifTrue: [weakest := i. weakRank := r]].
+				pt > (weakRank * 1.1 + margin) ifTrue: [named at: weakest put: p]]].
+	1 to: candCount do: [:i | candProcs at: i put: nil].
+	changed := false.
+	1 to: n do: [:i |
+		(named at: i) == (namedOld at: i) ifFalse: [changed := true].
+		namedOld at: i put: nil].
+	^changed
 !
 slotOf: aProcess
 	^named indexOf: aProcess

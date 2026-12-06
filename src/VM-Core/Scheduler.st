@@ -911,11 +911,11 @@ vmStatsInto: v
 	v at: 40 put: gc tenureAge asInt64.
 	v at: 41 put: gc maxHeapBytes asInt64.
 	v at: 42 put: gc heapReserve asInt64.
-	0 to: 3 do: [:i | v at: 43 + i put: (jit optStat: 9 + i asInt32)].
-	v at: 47 put: statReconciles asInt64.
-	v at: 48 put: statTimerArms asInt64.
-	v at: 49 put: gc statSurvived asInt64.
-	v at: 50 put: gc statScavengeMaxUs asInt64
+	0 to: 2 do: [:i | v at: 43 + i put: (jit optStat: 9 + i asInt32)].
+	v at: 46 put: statReconciles asInt64.
+	v at: 47 put: statTimerArms asInt64.
+	v at: 48 put: gc statSurvived asInt64.
+	v at: 49 put: gc statScavengeMaxUs asInt64
 !
 recordStatsInto: buf at: fill cap: cap time: now
 	"A statistics record at fill of the sample buffer buf (cap slots): VM_STATS + (32 << 8), nil, now, nil, 0, then the VM_STATS counters (vmStatsInto:). Answer the slot after it, fill if it does not fit."

@@ -43,6 +43,7 @@ deskColor
 !
 deskColor: aColor
 	deskColor := aColor.
+	displayWindow background: aColor.
 	self changed
 ! !
 
@@ -68,10 +69,6 @@ removeWindow: aWindow
 closeMilliseconds
 	"No fade: the window manager animates my host window away (or not), as for any other application."
 	^0
-!
-processQuitRequested
-	"The process was asked to quit: the application quits, whichever of its host windows I am."
-	^self quitProcess
 !
 quitRequested
 	"The window manager closed my host window: the application quits, unless I am one of its other host windows."
@@ -122,12 +119,20 @@ opacity: aNumber
 	"Show my host window at aNumber (0 to 1) opacity, where the system can (a desktop one on Wayland: the compositor's alpha modifier). Answer whether it did."
 	^displayWindow hostWindow opacity: aNumber
 !
+cornerRadius
+	"The radius (points) the system rounds my host window's corners with (a desktop one on macOS); 0 if square."
+	^displayWindow hostWindow cornerRadius
+!
+minimumExtent: aPoint
+	"Keep my host window at least aPoint points, also when the user resizes it."
+	displayWindow minimumExtent: aPoint
+!
 resizeTo: aPoint
 	"Ask the host window to become aPoint points (it stays fixed-size); my window follows when the host reports the new size. Answer whether the host took it."
 	^displayWindow extent: aPoint
 !
 hostResized: aPoint
-	extent := displayWindow extent.
+	extent := aPoint.
 	windows do: [:w | w bounds: self bounds].
 	self changed.
 	resizedBlock isNil ifFalse: [resizedBlock cull: self]
@@ -187,6 +192,10 @@ remoteRole
 desktopWindowExtent: aPoint title: aString
 	"A bare desktop host window (flag 8: above the wallpaper, below every window) of aPoint points, opened after the others, so above them; a DisplayWindow for code above UI-Windows, which does not name it (show:clear:, hostWindow moveTo:, hostWindow opacity:, close)."
 	^DisplayWindow width: aPoint x ceiling height: aPoint y ceiling title: aString flags: 8
+!
+desktopArea
+	"The part of the primary display that docked bars (the menu bar, the Dock) leave free, a Rectangle in points from the top left of the screen; nil where the host cannot tell."
+	^DisplayWindow desktopArea
 ! !
 
 !AppWorld class methodsFor: 'instance creation'!

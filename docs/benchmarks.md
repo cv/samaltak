@@ -31,7 +31,7 @@ The suite for comparing JIT variants ([jit.md](jit.md)): the 14 [Are We Fast Yet
     vm/tests/bench/awfy.sh --summary results/*.csv      # median over invocations
     vm/tests/bench/awfy.sh --cpus big ...               # pinned to the fastest cores (Linux, taskset)
 
-Output: `benchmark,iteration,microseconds` per iteration; `# stats` lines with the VM statistics delta over all iterations (every counter the VM answers, unnamed ones as `counterN`); a summary of first iteration, steady state (median of the last half) and total. `-o` saves all of it.
+Output: `benchmark,iteration,microseconds` per iteration; `# stats` lines with the VM statistics delta; and first, steady (median of the last half), and total lap times. Laps exclude VM startup, image loading, and source file-ins. `--process-time` adds `# process` wall time and peak RSS from VM launch through exit, including those costs. `-o` saves both.
 
 Defaults: 30 iterations; inner iterations (`inner()` in `awfy.sh`) such that a steady-state iteration takes about 100 ms on the interpreter. CD (100 aircraft, 330 ms), Havlak (1, 710 ms), Mandelbrot (500, 500 ms) and NBody (250000 steps, 750 ms) run at the smallest non-trivial size upstream verifies. `--suite all` takes 2 minutes on the interpreter.
 
@@ -74,7 +74,11 @@ The micro suite (`--suite micro`: the first table's benchmarks as AWFY benchmark
 
 `opt` takes 0.29 of Pharo 14's time on AWFY (first iterations 0.43), `baseline` 0.60; on the micro suite 0.29 and 0.49. Both win every benchmark; of the first iterations `opt` loses DeltaBlue (1.02, most of it compiling) and `baseline` ties MicroSends (1.00). `baseline` comes closest on MicroSends (0.99) and MicroBlocks (0.95), a send or a block call per turn, the code Cog makes for them, and on NBody (0.90: Float arithmetic out of line, accessors sent). Pharo 14 runs these as fast as Pharo 12 (1.01 and 0.96 of its time, `results/pharo12-cog{,-micro}-2026-11-07-*.csv`) but DeltaBlue (1.72) and MicroStrings (1.21).
 
+2026-11-28, main vs. Pharo 12 and 14 on the M2 Max: [matched-heap, whole-process results](../vm/tests/bench/results/arm64-matched-heap-2026-11-28/README.md).
+
 ### x86-64
+
+2026-11-28, main vs. Pharo 12 and 14: [matched-heap, whole-process results](../vm/tests/bench/results/amd64-matched-heap-2026-11-28/README.md) and [default-heap, steady-state results](../vm/tests/bench/results/amd64-2026-11-28/README.md).
 
 The same benchmarks on Linux x86-64: an AMD EPYC 7B13 (Zen 3) cloud VM with 2 vCPUs, the VM built with gcc -O2 (no profile); CPU time (`--cpu`), steady state as above, one invocation per mode, `none` 10 iterations, `baseline` and `opt` 30 (`vm/tests/bench/results/samaltak-x86-{none,baseline,opt}-2026-11-14.csv`), beside arm64's ratios of 2026-11-07 (M2 Max, `results/samaltak-{none,baseline,opt}-2026-11-07-*.csv`):
 
@@ -379,7 +383,7 @@ The [Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgam
 | AdvYield | 4 Processes, 25,000 `Processor yield` each | 103.1 | 102.5 | 9.8 | 11 | 11 |
 | AdvForkJoin | 3,000 times `fork`, then wait for it | 519.7 | 422.9 | 8.1 | 64 | 52 |
 | AdvFork | 3,000 Processes forked at once, a mutual-exclusion Semaphore | 439.7 | 430.0 | 8.2 | 53 | 52 |
-| AdvBecome | 50 `becomeForward:` | 634.3 | 583.7 | 0.9 | 741 | 682 |
+| AdvBecome | 50 `becomeForward:` | 0.04 | 0.03 | 0.9 | 0.05 | 0.04 |
 | AdvValueWithArguments | 2,000,000 `valueWithArguments:` of 1-argument blocks | 275.6 | 319.9 | 142.2 | 1.94 | 2.25 |
 | AdvBlocks | blocks of 0–4 arguments from an Array, 150,000 rounds: `value…`, `valueWithArguments:`, `numArgs`, `cull:` | 120.8 | 133.6 | 81.4 | 1.48 | 1.64 |
 | AdvPerform3 | 900,000 each of `perform:with:with:with:` and `perform:withArguments:` of 3 | 186.0 | 186.5 | 104.6 | 1.78 | 1.78 |
@@ -393,10 +397,33 @@ Causes:
 - Huge Integers: `LargePositiveInteger>>printString:` (`LargePositiveInteger.st:40-55`) divides the whole number twice (`\\`, `//`) per 9 digits; `NumberParser>>parseDigitsBase:` (`NumberParser.st:65`) multiplies the whole value by 10 per digit.
 - Process switches: `Scheduler>>transferTo:` reads the thread's CPU clock at every switch (`Scheduler.st:424`, `threadCpuUs` `:101-110`, `CLOCK_THREAD_CPUTIME_ID`), a system call here: 825 ns against 26 for `CLOCK_MONOTONIC` (a C loop); AdvPingPong switches 200,000 times an iteration. With the clock shimmed to `CLOCK_MONOTONIC` (`LD_PRELOAD`; wall time, median of 7 runs) AdvPingPong takes 44 ms instead of 221, AdvDeepPingPong 8 instead of 44, AdvYield 22 instead of 103.
 - Forks: `Process class>>register:` (`Process.st:227-238`) scans the registry WeakArray from its first slot for a free one at every fork; a terminated Process's slot frees when a GC clears it (79,600–89,400 slots over AdvForkJoin's 30 iterations, all by scavenges). With `register:` recompiled to answer its argument (wall time, median of 7 runs) AdvForkJoin takes 10 ms instead of 386, AdvFork 8 instead of 396.
-- `becomeForward:` (`ObjectPrimitives.st:243-249`) does a full GC, then `GarbageCollector>>becomeForward:to:` (`GarbageCollector.st:529`) walks old space: 12.7 ms a call. Spur leaves a forwarder instead.
+- `becomeForward:` leaves a forwarder, as Spur does (implementation.md, `becomeForward:` and forwarders): AdvBecome's 50 calls take 52 µs under `opt`, 28 µs under `baseline` (Apple M2 Max, 3 interleaved invocations, down from 806 and 762 ms on `main`; 43 and 30 µs on the x86-64 machine above, down from 634 and 584 ms).
 - Leaving machine code: `valueWithArguments:` (`ControlPrimitives.st:52-61`) activates the block in the interpreter and machine code calling it leaves (`JitBaselineRuntime.st:808-851`): AdvValueWithArguments counts one exit per call. Machine code's `perform:withArguments:` takes an Array of up to 2 (`JitBaselineCompiler.st:1040`, `JitBaselineRuntime.st:742`): AdvPerform3 counts one exit per `perform:withArguments:`, none per `perform:with:with:with:`.
 
 Tried, and Samaltak won: large heaps, old→young stores, large objects, weak arrays, tenuring; strings, streams, sorting, deep copies; polymorphic sends to 4–8 classes, non-local returns, unwinding, context walks, reflection, LargeInteger hashing arithmetic.
+
+A second round (2026-11-29) added 6 workloads; of the 17 above, only AdvBecome still loses ([matched-heap results](../vm/tests/bench/results/amd64-matched-heap-2026-11-28/README.md)). Same machine, CPU time, steady state, median of 3 invocations of 15 iterations interleaved `opt`, `baseline`, Pharo 12, Pharo 14 (`vm/tests/bench/results/amd64-adverse-2026-11-29/`), ms:
+
+| benchmark | what | `opt` | `baseline` | Pharo 12 | Pharo 14 | `opt` / Pharo 12 | `opt` / Pharo 14 |
+|---|---|---|---|---|---|---|---|
+| AdvIdWindow | Dictionary of 4,000 consecutive Integer keys; 20,000 times the oldest removed, the next added | 808.7 | 1664.5 | 3.6 | 3.5 | 225 | 231 |
+| AdvRemoveInOrder | Dictionary of keys 1–14,000 emptied in key order | 1001.3 | 2011.2 | 2.6 | 2.6 | 385 | 385 |
+| AdvDenseIds | Dictionary of ids 1–20,000 probed with 20,000 random ids; Set of 1–20,000 plus 20,000 random Integers | 538.0 | 538.0 | 7.5 | 8.4 | 72 | 64 |
+| AdvWidenString | 40 100-character Strings each given a € with `at:put:` | 723.7 | 702.0 | 0.7 | 0.6 | 1034 | 1206 |
+| AdvReshape | a class with 25 live instances gets an instance variable and loses it | 979.4 | 971.2 | 13.8 | 104.5 | 71 | 9.4 |
+| AdvAllInstances | `allInstances` of a class with 1,000 instances, 20 times | 390.5 | 400.3 | 79.1 | 94.6 | 4.9 | 4.1 |
+| AdvBecome | as above | 915.6 | 874.6 | 0.8 | 0.7 | 1145 | 1308 |
+
+Causes:
+
+- Integer keys: `SmallInteger>>hash` is the value (`SmallInteger.st:75`), so consecutive keys sit in consecutive slots: one cluster. Removing a key walks the rest of its cluster (`HashedCollection>>removeIndex:`, `HashedCollection.st:67`): removing the lowest key of AdvIdWindow's window visits the other 3,999, AdvRemoveInOrder's removals visit n²/2 keys. A key absent from AdvDenseIds whose slot falls in the cluster of 1–20,000 probes to its end (`Dictionary.st:219`, `Set.st:76`). Pharo's `SmallInteger>>hash` is `hashMultiply`. Quadratic: the ratios grow with the window and table (screening, `opt`: a window of 20,000 keys over 20,000 steps 3567 ms, Pharo 12 5.6, 637×).
+- AdvWidenString: storing a Character above 255 into a ByteString makes it a WideString with `becomeForward:` (`ByteString.st:9`). Previously a full GC each; with lazy forwarders AdvWidenString drops to 60 µs under `opt` and 84 µs under `baseline` (M2 Max, down from 622 and 558 ms on `main`).
+- AdvReshape: `ClassBuilder` migrates each live instance with `becomeForward:` (`ClassBuilder.st:114`). With lazy forwarders AdvReshape drops to 35.5 ms under `opt` and 29.7 ms under `baseline` (M2 Max, down from 787 and 732 ms on `main`); the remaining cost is `allInstances` and class installation.
+- AdvAllInstances: `allInstances` does a full GC first (`ObjectPrimitives.st:233`).
+
+Not in the suite: more machine code than the code cache holds. Baseline code takes about 94 bytes per bytecode; when the 64 MB cache (`--jit-cache`, at most 128) is full, all code is dropped and what runs again is compiled again (`JitRuntime>>requestFlush`). 20,000 generated methods of 5 statements, sent by 100 generated methods of 200 sends each, 3 passes: `opt` 246 ms a pass, `baseline` 224, `--jit none` 7.8, Pharo 12 8.7 (screening, best of 3; 80 MB compiled and 1–2 flushes a pass). With `--jit-cache 128`, 16.5 ms.
+
+Smaller losses of `opt` in screening: uncontended `Mutex`/`Semaphore>>critical:` (2.9–3.4×; in the suite's form Samaltak was faster), `ifCurtailed:` (4.4×, likewise), installing methods with `addSelectorSilently:withMethod:` after 2,000 classes' methods ran (2.0×), `ensure:` (1.7×), Float `printString` (1.7×). Samaltak won the others screened, among them Unicode, Symbols, LargeInteger multiplication, division, `sqrtFloor` and bit operations, Float functions and parsing, exceptions (`retry`, `pass`, resumption 30 frames deep), Bag, SortedCollection, OrderedCollection queues, `respondsTo:`, megamorphic sends to 300 and 2,000 classes, methods of 1,500 statements, type changes between phases, Delay, SharedQueue, Process termination.
 
 ## Extremem
 

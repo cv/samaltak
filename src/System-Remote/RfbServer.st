@@ -1,5 +1,5 @@
 Object subclass: #RfbServer
-	instanceVariableNames: 'socket port host process connections lock source token password allowNone maxClients authLock failures blockedUntil backoffMs desktopName maxRate keyProfile'
+	instanceVariableNames: 'socket port host process connections lock source token password allowNone maxClients authLock failures blockedUntil backoffMs desktopName maxRate keyProfile followsControl'
 	classVariableNames: 'Current MadePassword'
 	package: 'System-Remote'!
 
@@ -7,7 +7,7 @@ RfbServer comment: 'I am the remote display: an RFB (VNC) server (RFC 6143) serv
 
 Authentication, by what each client speaks:
 	RFB 3.3 (Screen Sharing): the server picks: VNC authentication (2) with my password, a separate random 8 characters, never derived from the token (DES of a challenge: anyone who sees one exchange can search the password offline).
-	RFB 3.7/3.8 (TigerVNC): a list: VeNCrypt (19) with its Plain subtype (256), the password being the session token (ControlServer''s), and VNC authentication if I have a password.
+	RFB 3.7/3.8 (TigerVNC): a list: VeNCrypt (19) with its Plain subtype (256), the password being the control service''s token (ControlToken: I keep only its SHA-256 verifier), and VNC authentication if I have a password.
 	None (1) only when allowNone is set (tests) and I listen on 127.0.0.1 only: TigerVNC picks None whenever it is offered.
 Each failed authentication makes the next wait: 1 s, doubling to 32 s, back to none after a success (authenticate:). At most maxClients (4) clients at once: one more is told why and closed; a client that asks for exclusive access (ClientInit shared = 0) disconnects the others.
 
@@ -131,8 +131,22 @@ disconnectOthers: aConnection
 
 !RfbServer methodsFor: 'authentication'!
 token: aString
-	"VeNCrypt-Plain's password: the session token (nil: no VeNCrypt)."
-	token := aString isNil ifFalse: [self class normalized: aString]
+	"VeNCrypt-Plain's password: a control token (32 hexadecimal digits, blanks and dashes aside; nil: no VeNCrypt). Only its verifier is kept."
+	token := aString isNil ifFalse: [ControlToken verifierFor: (self class normalized: aString)]
+!
+followControl
+	"VeNCrypt-Plain's password: the running control service's token (ControlServer>>verifier), looked up at each handshake: the service may start after me (on UEFI it waits for the network) and reads its token only once."
+	followsControl := true
+!
+currentVerifier
+	"My token's verifier: the one given (token:, verifier:), else the control service's if I follow it; nil: no VeNCrypt."
+	token isNil ifFalse: [^token].
+	followsControl == true ifFalse: [^nil].
+	^ControlServer current isNil ifTrue: [nil] ifFalse: [ControlServer current verifier]
+!
+verifier: aDigest
+	"VeNCrypt-Plain's password: the token whose SHA-256 verifier (ControlToken) is aDigest (nil: no VeNCrypt)."
+	token := aDigest
 !
 password: aString
 	"VNC authentication's password (nil: no VNC authentication); only its first 8 characters count."
@@ -155,7 +169,7 @@ securityTypes
 	"RFB 3.7/3.8's list, the strongest first; never None unless offersNone."
 	| types |
 	types := OrderedCollection new.
-	token isNil ifFalse: [types add: 19].
+	self currentVerifier isNil ifFalse: [types add: 19].
 	password isNil ifFalse: [types add: 2].
 	self offersNone ifTrue: [types add: 1].
 	^types asArray
@@ -187,9 +201,10 @@ checkVncResponse: aResponse challenge: aChallenge
 	^self class constantTime: expected equals: aResponse
 !
 checkToken: aString
-	"Whether aString is my token (blanks and dashes aside), compared in constant time."
-	token isNil ifTrue: [^false].
-	^self class constantTime: token asByteArray equals: (self class normalized: aString) asByteArray
+	"Whether aString is my token (blanks and dashes aside): its verifier compared with mine in constant time (ControlToken)."
+	self currentVerifier isNil ifTrue: [^false].
+	aString isString ifFalse: [^false].
+	^ControlToken digest: (ControlToken verifierFor: (self class normalized: aString)) matches: self currentVerifier
 ! !
 
 !RfbServer class methodsFor: 'authentication'!
@@ -223,7 +238,9 @@ initialize
 startUp: resuming
 	resuming ifTrue: [
 		Current isNil ifFalse: [Current abandon].
-		Current := nil].
+		Current := nil.
+		"a new session: its display password is read or made again"
+		MadePassword := nil].
 	(Current isNil and: [Smalltalk vm arguments includes: '--display']) ifTrue: [self startFromCommandLine]
 !
 shutDown: quitting
@@ -235,7 +252,7 @@ startFromCommandLine
 		h := self configuredHost.
 		p := self configuredPort.
 		server := self new.
-		server token: self configuredToken.
+		server followControl.
 		(Smalltalk vm arguments includes: '--display-vnc-auth') ifTrue: [server password: self displayPassword].
 		server allowNone: (Smalltalk vm arguments includes: '--display-allow-none').
 		(Smalltalk argumentAfter: '--display-rate') ifNotNil: [:r | server maxRate: (Integer readFrom: r ifFail: [60])].
@@ -258,12 +275,10 @@ defaultSource
 	^RfbDiffSource on: ((Smalltalk includesKey: #FrameTap) ifTrue: [RfbTapSource new] ifFalse: [RfbWorldSource new])
 !
 displayPassword
-	"The session's display password (SessionToken's), else --display-password-file's, else a new one."
-	(Smalltalk at: #SessionToken ifAbsent: [nil]) ifNotNil: [:c | ^c displayPassword].
-	^self configuredPassword ifNil: [MadePassword := self newPassword]
+	"--display-password-file's or --display-password's, else one made once a session (never derived from the token)."
+	^self configuredPassword ifNil: [MadePassword ifNil: [MadePassword := self newPassword]]
 !
 announcePasswordIfMade: aString
-	(Smalltalk at: #SessionToken ifAbsent: [nil]) ifNotNil: [:c | ^c announceDisplayPassword].
 	aString = MadePassword ifTrue: [self announcePassword: aString]
 !
 configuredHost
@@ -278,18 +293,19 @@ configuredPort
 defaultPort
 	^5900
 !
-configuredToken
-	"The session's token (SessionToken), else the control service's: the running one, else the one its options give."
-	(Smalltalk at: #SessionToken ifAbsent: [nil]) ifNotNil: [:c | ^c current value].
-	ControlServer current isNil ifFalse: [^ControlServer current token].
-	^[ControlServer configuredToken] on: Error do: [:e | e return: nil]
-!
 configuredPassword
-	"VNC authentication's password from --display-password-file (its first line, blanks aside), else nil."
-	| file |
+	"VNC authentication's password (at most 8 characters): from --display-password-file (its first line, blanks aside), else --display-password (UEFI, which has no files, as --control-token), else nil. An error if the file cannot be read or the password is empty or too long."
+	| file text |
 	file := Smalltalk argumentAfter: '--display-password-file'.
-	file isNil ifTrue: [^nil].
-	^((File readText: file) lines detect: [:l | l trimBoth notEmpty] ifNone: ['']) trimBoth
+	text := file isNil
+		ifTrue: [Smalltalk argumentAfter: '--display-password']
+		ifFalse: [[File readText: file] on: Error do: [:e | ^self error: 'cannot read the display password file ', file]].
+	text isNil ifTrue: [^nil].
+	(file isNil and: [Machine hasFirmware not]) ifTrue: [
+		Smalltalk vm stderrWrite: 'display: warning: --display-password is on the command line, which ps shows to everyone here: use --display-password-file', (String with: Character lf)].
+	text := (text lines detect: [:l | l trimBoth notEmpty] ifNone: ['']) trimBoth.
+	(text isEmpty or: [text size > 8]) ifTrue: [^self error: 'the display password must have 1 to 8 characters (VNC authentication uses no more)'].
+	^text
 !
 announcePassword: aString
 	| text |

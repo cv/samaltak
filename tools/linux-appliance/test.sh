@@ -24,7 +24,7 @@ VARIANT=$(cat "$W/variant" 2>/dev/null || echo mesa)
 SIZE="--window-size 1920x1080"; [ "$VARIANT" = virtio ] && SIZE=""
 rm -rf "$T" && mkdir -p "$T/data"
 (umask 077
- head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$T/control-token"
+ head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$T/control-token"
  head -c 6 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-8 > "$T/vnc-password"
  cp "$T/control-token" "$T/data/control-token"; cp "$T/vnc-password" "$T/data/vnc-password"
  printf '%s\n' --max-heap 2048 $SIZE --control --control-host 0.0.0.0 --control-port 7341 \

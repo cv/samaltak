@@ -1,0 +1,94 @@
+# benchmarksgame 2026-11-28 22:00 vm=/Users/schani/.cache/samaltak-arm64-bench/vm/build/samaltak vm-args='--max-heap 256 --eden 16 --jit opt' pharo=/Users/schani/.cache/pharo14/vm/Pharo.app/Contents/MacOS/Pharo pharo-args='--maxOldSpaceSize=268435456 --edenSize=24133632' rounds=3 small=0
+binarytrees-pharo-1,pharo,1,3837,4331,04083ec3542623e5258db423ba0d7ee5
+binarytrees-pharo-1,samaltak,1,550,596,04083ec3542623e5258db423ba0d7ee5
+fannkuchredux-pharo-1,samaltak,1,324,370,323202fa3c20601a3e135f4e04d8e1eb
+fannkuchredux-pharo-1,pharo,1,1275,1615,323202fa3c20601a3e135f4e04d8e1eb
+fasta-pharo-1,pharo,1,6525,6878,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-1,samaltak,1,889,938,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,samaltak,1,863,912,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,pharo,1,3008,3335,daf1153fded2bb87f2aa03d03990937f
+knucleotide-pharo-1,pharo,1,29843,30172,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-1,samaltak,1,4233,4278,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,samaltak,1,3981,4026,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,pharo,1,28051,28385,d9a0cfb1069107b9fec4fd7549693bda
+mandelbrot-pharo-1,pharo,1,11927,12238,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-1,samaltak,1,1702,1745,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,samaltak,1,1686,1730,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,pharo,1,11591,11897,9ef33c29e6913ffe3c5803ea97544851
+nbody-pharo-1,pharo,1,7137,7478,a3368610a27a0f6ad1f0109bfc815dd0
+nbody-pharo-1,samaltak,1,1020,1070,a3368610a27a0f6ad1f0109bfc815dd0
+pidigits-pharo-1,samaltak,1,1294,1335,5b185f9a67a426baf78aa3bbb5baf8df
+pidigits-pharo-1,pharo,1,6094,6413,5b185f9a67a426baf78aa3bbb5baf8df
+revcomp-pharo-1,pharo,1,9934,10270,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-1,samaltak,1,1273,1319,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,samaltak,1,987,1032,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,pharo,1,1851,2171,ce5a95c777fd3fe04a62294e69b231e9
+spectralnorm-pharo-1,pharo,1,2683,3007,3d2677ae881291536f936e750859ea53
+spectralnorm-pharo-1,samaltak,1,402,443,3d2677ae881291536f936e750859ea53
+binarytrees-pharo-1,samaltak,2,530,582,04083ec3542623e5258db423ba0d7ee5
+binarytrees-pharo-1,pharo,2,3730,4065,04083ec3542623e5258db423ba0d7ee5
+fannkuchredux-pharo-1,pharo,2,1213,1535,323202fa3c20601a3e135f4e04d8e1eb
+fannkuchredux-pharo-1,samaltak,2,315,358,323202fa3c20601a3e135f4e04d8e1eb
+fasta-pharo-1,samaltak,2,923,970,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-1,pharo,2,5988,6321,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,pharo,2,2517,2845,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,samaltak,2,875,925,daf1153fded2bb87f2aa03d03990937f
+knucleotide-pharo-1,samaltak,2,4169,4212,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-1,pharo,2,31399,31715,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,pharo,2,21575,21895,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,samaltak,2,4132,4175,d9a0cfb1069107b9fec4fd7549693bda
+mandelbrot-pharo-1,samaltak,2,1656,1698,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-1,pharo,2,11875,12195,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,pharo,2,11431,11737,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,samaltak,2,1656,1699,9ef33c29e6913ffe3c5803ea97544851
+nbody-pharo-1,samaltak,2,1011,1061,a3368610a27a0f6ad1f0109bfc815dd0
+nbody-pharo-1,pharo,2,7006,7342,a3368610a27a0f6ad1f0109bfc815dd0
+pidigits-pharo-1,pharo,2,6085,6403,5b185f9a67a426baf78aa3bbb5baf8df
+pidigits-pharo-1,samaltak,2,1240,1292,5b185f9a67a426baf78aa3bbb5baf8df
+revcomp-pharo-1,samaltak,2,1068,1111,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-1,pharo,2,9662,9971,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,pharo,2,1826,2136,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,samaltak,2,956,1000,ce5a95c777fd3fe04a62294e69b231e9
+spectralnorm-pharo-1,samaltak,2,416,467,3d2677ae881291536f936e750859ea53
+spectralnorm-pharo-1,pharo,2,2727,3043,3d2677ae881291536f936e750859ea53
+binarytrees-pharo-1,pharo,3,3803,4140,04083ec3542623e5258db423ba0d7ee5
+binarytrees-pharo-1,samaltak,3,538,578,04083ec3542623e5258db423ba0d7ee5
+fannkuchredux-pharo-1,samaltak,3,316,357,323202fa3c20601a3e135f4e04d8e1eb
+fannkuchredux-pharo-1,pharo,3,1249,1572,323202fa3c20601a3e135f4e04d8e1eb
+fasta-pharo-1,pharo,3,6061,6388,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-1,samaltak,3,883,928,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,samaltak,3,849,894,daf1153fded2bb87f2aa03d03990937f
+fasta-pharo-2,pharo,3,2633,2961,daf1153fded2bb87f2aa03d03990937f
+knucleotide-pharo-1,pharo,3,26823,27143,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-1,samaltak,3,4378,4421,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,samaltak,3,3932,3977,d9a0cfb1069107b9fec4fd7549693bda
+knucleotide-pharo-2,pharo,3,21529,21850,d9a0cfb1069107b9fec4fd7549693bda
+mandelbrot-pharo-1,pharo,3,11937,12255,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-1,samaltak,3,1659,1699,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,samaltak,3,1653,1695,9ef33c29e6913ffe3c5803ea97544851
+mandelbrot-pharo-2,pharo,3,11519,11824,9ef33c29e6913ffe3c5803ea97544851
+nbody-pharo-1,pharo,3,7194,7546,a3368610a27a0f6ad1f0109bfc815dd0
+nbody-pharo-1,samaltak,3,991,1043,a3368610a27a0f6ad1f0109bfc815dd0
+pidigits-pharo-1,samaltak,3,1241,1283,5b185f9a67a426baf78aa3bbb5baf8df
+pidigits-pharo-1,pharo,3,5716,6028,5b185f9a67a426baf78aa3bbb5baf8df
+revcomp-pharo-1,pharo,3,9576,9885,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-1,samaltak,3,1074,1128,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,samaltak,3,953,995,ce5a95c777fd3fe04a62294e69b231e9
+revcomp-pharo-2,pharo,3,1820,2125,ce5a95c777fd3fe04a62294e69b231e9
+spectralnorm-pharo-1,pharo,3,2705,3016,3d2677ae881291536f936e750859ea53
+spectralnorm-pharo-1,samaltak,3,414,456,3d2677ae881291536f936e750859ea53
+# program                 pharo_run pharo_proc    sam_run   sam_proc     run    proc  same
+# binarytrees-pharo-1          3803       4140        538        582    0.14    0.14   yes
+# fannkuchredux-pharo-1        1249       1572        316        358    0.25    0.23   yes
+# fasta-pharo-1                6061       6388        889        938    0.15    0.15   yes
+# fasta-pharo-2                2633       2961        863        912    0.33    0.31   yes
+# knucleotide-pharo-1         29843      30172       4233       4278    0.14    0.14   yes
+# knucleotide-pharo-2         21575      21895       3981       4026    0.18    0.18   yes
+# mandelbrot-pharo-1          11927      12238       1659       1699    0.14    0.14   yes
+# mandelbrot-pharo-2          11519      11824       1656       1699    0.14    0.14   yes
+# nbody-pharo-1                7137       7478       1011       1061    0.14    0.14   yes
+# pidigits-pharo-1             6085       6403       1241       1292    0.20    0.20   yes
+# revcomp-pharo-1              9662       9971       1074       1128    0.11    0.11   yes
+# revcomp-pharo-2              1826       2136        956       1000    0.52    0.47   yes
+# spectralnorm-pharo-1         2705       3016        414        456    0.15    0.15   yes
+# geometric mean                                                        0.18    0.18

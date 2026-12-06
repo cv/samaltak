@@ -2,6 +2,7 @@
 # The image's Smalltalk tests, headless; fails unless they ran (at least one), all passed and none was skipped.
 # usage: tests/st_suite.sh IMAGE [VM option...] [-- test names [image option...]]
 #   e.g. tests/st_suite.sh build/samaltak.image --eden 1 -- Tests-Kernel
+# SAMALTAK_TEST_TRACE=1 reports the last test started if no summary is printed (TestResult writes each start).
 #
 # Shards: the test classes (the VM's --test-list) are split over SAMALTAK_TEST_JOBS VM processes (default
 # min(nproc / 2, 8); 1 runs one VM, as before), balanced by each class's time in the last run with the same VM options
@@ -117,6 +118,16 @@ run_vm() {
 # summary_of LOG: the VM's own summary (the last; tests that run tests print summaries too)
 summary_of() { grep -E '^[0-9]+ run, ' "$1" | tail -1; }
 
+# show_log LOG: the log; with SAMALTAK_TEST_TRACE=1 without the tests' start lines, but the last one if no summary.
+show_log() {
+  if [ "${SAMALTAK_TEST_TRACE:-}" = 1 ]; then
+    sed '/^st_suite: starting /d' "$1"
+    [ -n "$(summary_of "$1")" ] || grep '^st_suite: starting ' "$1" | tail -1
+  else
+    cat "$1"
+  fi
+}
+
 verdict() { # SUMMARY EXIT
   case "$1" in
     '') echo "st_suite: FAILED: no test summary (exit $2)"; exit 1 ;;
@@ -142,7 +153,7 @@ serial() {
     code2=$?
     echo "st_suite: the suite failed (exit $code), running it once more; its first run:"
     rerun_first "$WORK/log.first"
-    cat "$WORK/log"
+    show_log "$WORK/log"
     s=$(summary_of "$WORK/log")
     if [ $code2 = 0 ] && [ -n "$s" ]; then
       rerun_flakes "$WORK/log.first" "$WORK/log" "st_suite $*"
@@ -152,7 +163,7 @@ serial() {
     fi
     verdict "$s" $code2
   fi
-  cat "$WORK/log"
+  show_log "$WORK/log"
   verdict "$(summary_of "$WORK/log")" $code
 }
 
@@ -283,7 +294,8 @@ while [ $k -le "$SHARDS" ]; do
   got=$(echo "$s" | sed -n -E 's/^([0-9]+) run, .*/\1/p')
   last=0
   [ -n "$s" ] && [ "$got" = "$want" ] && last=$(grep -n -E '^[0-9]+ run, ' "$log" | tail -1 | cut -d: -f1)
-  awk -v last="$last" 'NR != last && !/^test-time /' "$log"
+  awk -v last="$last" 'NR != last && !/^test-time / && !/^st_suite: starting /' "$log"
+  [ -z "$s" ] && [ "${SAMALTAK_TEST_TRACE:-}" = 1 ] && grep '^st_suite: starting ' "$log" | tail -1
   [ -f "$WORK/$k/trace" ] && cat "$WORK/$k/trace"
   if [ -d "$WORK/$k.first" ]; then
     e1=$(cat "$WORK/$k.first/exit" 2>/dev/null || echo 1)

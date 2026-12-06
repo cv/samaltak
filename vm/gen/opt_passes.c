@@ -72,6 +72,7 @@ bool ps_unboxed;
 static uint8_t ps_untag[16384];
 static uint8_t ps_visit_mark[2048];
 static int32_t ps_work_list[16384];
+bool snapshot_mode;
 
 static int64_t opt_passes_add(int64_t a, int64_t t, int64_t c);
 static bool affine(int32_t v, int32_t h, int64_t f, int d);
@@ -119,6 +120,7 @@ static int32_t opt_passes_operand(int32_t v, int64_t rep, int32_t n, int32_t p);
 static int32_t operand(int32_t v, int64_t rep, int32_t n, int32_t p);
 #endif
 static void outer_slots_out_of(int32_t h, int64_t entry);
+static uint32_t opt_passes_pass_flags_at(int32_t a, int32_t pc);
 static void polls_at_heads(void);
 static void promote_outer_temps_of(int32_t h, int64_t entry, int64_t index, int64_t latch);
 static void range_bounds_out_of(int32_t h, int64_t entry, int64_t index);
@@ -335,22 +337,15 @@ static void bounds_out_of(int32_t h, int64_t entry, int64_t index)
     int32_t x;
     bool r_is_before;
     int32_t b_2;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_2;
-    int32_t i;
     int32_t v;
     bool r_affine;
     int64_t q;
     int64_t c;
     int64_t r_induction_step;
     opt_node *nd_2;
-    int64_t i_3;
+    int64_t i;
     int32_t n;
-    int64_t i_4;
+    int64_t i_2;
     int32_t n_2;
     opt_node *back;
     int64_t y;
@@ -370,7 +365,7 @@ static void bounds_out_of(int32_t h, int64_t entry, int64_t index)
     int64_t e;
     int32_t g;
     int32_t g_2;
-    int64_t i_5;
+    int64_t i_3;
     int32_t q0;
     int64_t q_t;
     int64_t v0;
@@ -443,25 +438,7 @@ exit_block:;
     b_2 = (opt_nodes + x)->block;
     r_is_before = (b_2 >= 0) && (!((ps_pre[h] <= ps_pre[b_2]) && (ps_post[b_2] <= ps_post[h])));
 exit_is_before:;
-    r_is_before; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && ({
-    a = nd->bcact;
-    pc = nd->bcpc;
-    ((({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i = ({
-    i_2 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_2] == opt_fb_stamp) && (opt_fb_keys[i_2] != key)) {
-        i_2 = (i_2 + 1) & 16383;
-    }
-    r_fb_slot = i_2;
-    r_fb_slot; });
-    if (opt_fb_stamps[i] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0) && ({
+    r_is_before; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && (((opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) == 0) && ({
     v = opt_ir_resolve(nd->b);
     ({
     ps_affine[0] = -1;
@@ -474,7 +451,7 @@ exit_flags_at_act:;
     }
     r_affine = (ps_affine[0] >= 0) && ((ps_affine[1] != 0) && ((ps_affine[1] >= -1048576) && (ps_affine[1] <= 0x100000) && ((ps_affine[2] >= -1099511627776LL) && (ps_affine[2] <= 0x10000000000LL))));
 exit_affine:;
-    r_affine; }); }); }))) {
+    r_affine; }); })))) {
                 q = ps_affine[0];
                 c = ps_affine[1];
                 e = q == phi ? step : ({
@@ -483,14 +460,14 @@ exit_affine:;
         r_induction_step = 0;
         goto exit_induction_step;
     }
-    i_3 = nd_2->args + index;
-    n = opt_ir_resolve(opt_operands[i_3]);
+    i = nd_2->args + index;
+    n = opt_ir_resolve(opt_operands[i]);
     if (!((int32_t)(opt_nodes + n)->tkind == T_SMI)) {
         r_induction_step = 0;
         goto exit_induction_step;
     }
-    i_4 = nd_2->args + (1 - index);
-    n_2 = opt_ir_resolve(opt_operands[i_4]);
+    i_2 = nd_2->args + (1 - index);
+    n_2 = opt_ir_resolve(opt_operands[i_2]);
     back = opt_nodes + n_2;
     if (!(((int32_t)back->op == O_IADD) || ((int32_t)back->op == O_ISUB))) {
         r_induction_step = 0;
@@ -583,8 +560,8 @@ exit_induction_step:;
                             return;
                         }
                     }
-                    i_5 = (opt_nodes + q)->args + index;
-                    q0 = opt_ir_resolve(opt_operands[i_5]);
+                    i_3 = (opt_nodes + q)->args + index;
+                    q0 = opt_ir_resolve(opt_operands[i_3]);
                     if ((q == phi) && ((step == 1) || (step == -1))) {
                         q_t = limit;
                     } else {
@@ -763,7 +740,7 @@ void cleanup(int32_t entry)
     forward_unboxes();
     resolve_operands();
     ps_unboxed = false;
-    if ((!ps_unbox_off) && ((jit_flags & JIT_FLAG_UNBOX) != 0)) {
+    if (snapshot_mode ? opt_pass_unbox : (!ps_unbox_off) && ((jit_flags & JIT_FLAG_UNBOX) != 0)) {
         unbox_phis();
         drop_boxes();
         resolve_operands();
@@ -776,23 +753,23 @@ void cleanup(int32_t entry)
         return;
     }
     compute_order(entry);
-    if (((jit_flags & JIT_FLAG_GVN) != 0) || ((jit_flags & JIT_FLAG_HOIST) != 0)) {
+    if ((snapshot_mode ? opt_pass_gvn : (jit_flags & JIT_FLAG_GVN) != 0) || (snapshot_mode ? opt_pass_hoist : (jit_flags & JIT_FLAG_HOIST) != 0)) {
         dominators(entry);
     }
-    if ((jit_flags & JIT_FLAG_HOIST) != 0) {
+    if (snapshot_mode ? opt_pass_hoist : (jit_flags & JIT_FLAG_HOIST) != 0) {
         hoist_receiver_guards(entry);
     }
-    if ((jit_flags & JIT_FLAG_GVN) != 0) {
+    if (snapshot_mode ? opt_pass_gvn : (jit_flags & JIT_FLAG_GVN) != 0) {
         value_numbers();
         drop_int_checks();
         resolve_operands();
     }
     ranges();
-    if ((jit_flags & JIT_FLAG_HOIST) != 0) {
+    if (snapshot_mode ? opt_pass_hoist : (jit_flags & JIT_FLAG_HOIST) != 0) {
         hoist_guards();
         drop_int_checks();
         resolve_operands();
-        if ((jit_flags & JIT_FLAG_GVN) != 0) {
+        if (snapshot_mode ? opt_pass_gvn : (jit_flags & JIT_FLAG_GVN) != 0) {
             value_numbers();
             drop_int_checks();
             resolve_operands();
@@ -801,7 +778,7 @@ void cleanup(int32_t entry)
     if (opt_full) {
         return;
     }
-    if ((jit_flags & JIT_FLAG_HOIST) != 0) {
+    if (snapshot_mode ? opt_pass_hoist : (jit_flags & JIT_FLAG_HOIST) != 0) {
         polls_at_heads();
     }
     unbox_states();
@@ -3070,13 +3047,6 @@ static void head_bounds_out_of(int32_t h, int64_t entry, int64_t index)
     int32_t x;
     bool r_is_before_2;
     int32_t b_2;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_4;
-    int32_t i_3;
     int32_t g;
     int32_t size;
     int32_t g_2;
@@ -3194,25 +3164,7 @@ exit_is_phi:;
     b_2 = (opt_nodes + x)->block;
     r_is_before_2 = (b_2 >= 0) && (!((ps_pre[h] <= ps_pre[b_2]) && (ps_post[b_2] <= ps_post[h])));
 exit_is_before_2:;
-    r_is_before_2; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && ({
-    a = nd->bcact;
-    pc = nd->bcpc;
-    (({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i_3 = ({
-    i_4 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_4] == opt_fb_stamp) && (opt_fb_keys[i_4] != key)) {
-        i_4 = (i_4 + 1) & 16383;
-    }
-    r_fb_slot = i_4;
-    r_fb_slot; });
-    if (opt_fb_stamps[i_3] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i_3];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0; }))) {
+    r_is_before_2; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && ((opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) == 0))) {
                 if (s < 0) {
                     s = opt_passes_state(hb->entry_state, index, h);
                     if (opt_full) {
@@ -3312,13 +3264,6 @@ static void hoist_out_of(int32_t h)
     int32_t b_5;
     int32_t n_2;
     int32_t b_3;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_3;
-    int32_t i_2;
     bool r_is_invariant_outer_load;
     opt_node *nd_2;
     int32_t n_3;
@@ -3421,24 +3366,7 @@ exit_is_before_2:;
             goto exit_is_hoistable;
         }
     }
-    a = nd->bcact;
-    pc = nd->bcpc;
-    r_is_hoistable = (({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i_2 = ({
-    i_3 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_3] == opt_fb_stamp) && (opt_fb_keys[i_3] != key)) {
-        i_3 = (i_3 + 1) & 16383;
-    }
-    r_fb_slot = i_3;
-    r_fb_slot; });
-    if (opt_fb_stamps[i_2] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i_2];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0;
+    r_is_hoistable = (opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) == 0;
 exit_is_hoistable:;
     r_is_hoistable; })) {
                 if (s < 0) {
@@ -3515,13 +3443,6 @@ static void hoist_receiver_guards(int32_t entry)
     int64_t cls;
     int32_t m;
     opt_node *nd;
-    int32_t a_2;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_2;
-    int32_t i;
     int32_t m_2;
     a = (opt_blocks + entry)->act;
     rcv = (opt_acts + a)->receiver;
@@ -3547,24 +3468,7 @@ static void hoist_receiver_guards(int32_t entry)
     for (m = 0; m <= opt_node_count - 1; m++) {
         nd = opt_nodes + m;
         if (((int32_t)nd->op == O_GUARDCLASS) && ((nd->block >= 0) && ((nd->block != entry) && (opt_ir_resolve(nd->a) == rcv)))) {
-            a_2 = nd->bcact;
-            pc = nd->bcpc;
-            if ((({
-    key = ((((int64_t)a_2) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i = ({
-    i_2 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_2] == opt_fb_stamp) && (opt_fb_keys[i_2] != key)) {
-        i_2 = (i_2 + 1) & 16383;
-    }
-    r_fb_slot = i_2;
-    r_fb_slot; });
-    if (opt_fb_stamps[i] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) != 0) {
+            if ((opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) != 0) {
                 return;
             }
             if ((cls != 0) && (cls != nd->aux)) {
@@ -3872,13 +3776,21 @@ static bool is_invariant_field_load(int32_t n, int32_t h)
     bool r_may_be_same;
     oop r_known_class_of;
     opt_node *nd_2;
-    oop r_const_class_of;
-    uint64_t v_2;
+    uint64_t o;
+    oop r_class_of;
+    uint64_t r_follow;
+    uint64_t p;
+    uint64_t o_2;
+    oop v_2;
     oop cx;
     oop r_known_class_of_2;
     opt_node *nd_3;
-    oop r_const_class_of_2;
-    uint64_t v_3;
+    uint64_t o_3;
+    oop r_class_of_2;
+    uint64_t r_follow_2;
+    uint64_t p_2;
+    uint64_t o_4;
+    oop v_3;
     oop cy;
     nd = opt_nodes + n;
     if (!(((int32_t)nd->op == O_LOADFIELD) && ({
@@ -3920,30 +3832,39 @@ exit_block:;
     nd_2 = opt_nodes + x;
     if ((int32_t)nd_2->op == O_CONST) {
         r_known_class_of = ({
-    if (x < opt_snap_nodes) {
-        r_const_class_of = opt_const_cls[x];
-        goto exit_const_class_of;
+    if (snapshot_mode) {
+        v_2 = constant_class(x);
+    } else {
+        o = (uint64_t)nd_2->aux;
+        v_2 = ({
+    if ((o & 1) != 0) {
+        r_class_of = cls_smallint;
+        goto exit_class_of;
     }
-    v_2 = (uint64_t)(opt_nodes + x)->aux;
-    if (!((int32_t)(opt_nodes + x)->rep == R_OOP)) {
-        r_const_class_of = 0;
-        goto exit_const_class_of;
+    if ((o & 7) == 0) {
+        o_2 = ({
+    p = o;
+    while (((p & 7) == 0) && (((*(uint64_t *)(p + 8)) & FWD_TAG) != 0)) {
+        p = (*(uint64_t *)(p + 8)) & 18446744073709551609ULL;
     }
-    if ((v_2 & 1) != 0) {
-        r_const_class_of = opt_cls_smallint;
-        goto exit_const_class_of;
+    r_follow = p;
+    r_follow; });
+        r_class_of = *(uint64_t *)(o_2 + 8);
+        goto exit_class_of;
     }
-    if ((v_2 & 7) == 2) {
-        r_const_class_of = opt_cls_char;
-        goto exit_const_class_of;
+    if ((o & 7) == 2) {
+        r_class_of = cls_char;
+        goto exit_class_of;
     }
-    if ((v_2 & 7) == 4) {
-        r_const_class_of = opt_cls_smallfloat;
-        goto exit_const_class_of;
+    if ((o & 7) == 4) {
+        r_class_of = cls_smallfloat;
+        goto exit_class_of;
     }
-    r_const_class_of = 0;
-exit_const_class_of:;
-    r_const_class_of; });
+    r_class_of = nil_oop;
+exit_class_of:;
+    r_class_of; });
+    }
+    v_2; });
         goto exit_known_class_of;
     }
     if (((int32_t)nd_2->tkind == T_OBJ) && (nd_2->tcls != 0)) {
@@ -3957,30 +3878,39 @@ exit_known_class_of:;
     nd_3 = opt_nodes + y;
     if ((int32_t)nd_3->op == O_CONST) {
         r_known_class_of_2 = ({
-    if (y < opt_snap_nodes) {
-        r_const_class_of_2 = opt_const_cls[y];
-        goto exit_const_class_of_2;
+    if (snapshot_mode) {
+        v_3 = constant_class(y);
+    } else {
+        o_3 = (uint64_t)nd_3->aux;
+        v_3 = ({
+    if ((o_3 & 1) != 0) {
+        r_class_of_2 = cls_smallint;
+        goto exit_class_of_2;
     }
-    v_3 = (uint64_t)(opt_nodes + y)->aux;
-    if (!((int32_t)(opt_nodes + y)->rep == R_OOP)) {
-        r_const_class_of_2 = 0;
-        goto exit_const_class_of_2;
+    if ((o_3 & 7) == 0) {
+        o_4 = ({
+    p_2 = o_3;
+    while (((p_2 & 7) == 0) && (((*(uint64_t *)(p_2 + 8)) & FWD_TAG) != 0)) {
+        p_2 = (*(uint64_t *)(p_2 + 8)) & 18446744073709551609ULL;
     }
-    if ((v_3 & 1) != 0) {
-        r_const_class_of_2 = opt_cls_smallint;
-        goto exit_const_class_of_2;
+    r_follow_2 = p_2;
+    r_follow_2; });
+        r_class_of_2 = *(uint64_t *)(o_4 + 8);
+        goto exit_class_of_2;
     }
-    if ((v_3 & 7) == 2) {
-        r_const_class_of_2 = opt_cls_char;
-        goto exit_const_class_of_2;
+    if ((o_3 & 7) == 2) {
+        r_class_of_2 = cls_char;
+        goto exit_class_of_2;
     }
-    if ((v_3 & 7) == 4) {
-        r_const_class_of_2 = opt_cls_smallfloat;
-        goto exit_const_class_of_2;
+    if ((o_3 & 7) == 4) {
+        r_class_of_2 = cls_smallfloat;
+        goto exit_class_of_2;
     }
-    r_const_class_of_2 = 0;
-exit_const_class_of_2:;
-    r_const_class_of_2; });
+    r_class_of_2 = nil_oop;
+exit_class_of_2:;
+    r_class_of_2; });
+    }
+    v_3; });
         goto exit_known_class_of_2;
     }
     if (((int32_t)nd_3->tkind == T_OBJ) && (nd_3->tcls != 0)) {
@@ -4180,13 +4110,6 @@ static void mutability_out_of(int32_t h, int64_t entry, int64_t index)
     int32_t b;
     bool r_block;
     int32_t l;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_2;
-    int32_t i;
     int32_t x;
     bool r_is_before;
     int32_t b_2;
@@ -4217,25 +4140,7 @@ static void mutability_out_of(int32_t h, int64_t entry, int64_t index)
     }
     r_block = false;
 exit_block:;
-    r_block; }) && ({
-    a = nd->bcact;
-    pc = nd->bcpc;
-    (({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i = ({
-    i_2 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_2] == opt_fb_stamp) && (opt_fb_keys[i_2] != key)) {
-        i_2 = (i_2 + 1) & 16383;
-    }
-    r_fb_slot = i_2;
-    r_fb_slot; });
-    if (opt_fb_stamps[i] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0; }); }))) {
+    r_block; }) && ((opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) == 0); }))) {
             x = opt_ir_resolve(nd->a);
             if (({
     if ((int32_t)(opt_nodes + x)->op == O_CONST) {
@@ -4520,6 +4425,12 @@ exit_is_before:;
     }
 }
 
+/* OptPasses>>passFlagsAt:pc: */
+static uint32_t opt_passes_pass_flags_at(int32_t a, int32_t pc)
+{
+    return snapshot_mode ? opt_ir_pass_flags_at(a, pc) : flags_at((opt_acts + a)->method, pc);
+}
+
 /* OptPasses>>pollsAtHeads */
 static void polls_at_heads(void)
 {
@@ -4601,19 +4512,12 @@ static void promote_outer_temps_of(int32_t h, int64_t entry, int64_t index, int6
     int32_t b_5;
     bool r_block_2;
     int32_t l_2;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_2;
-    int32_t i;
     int32_t e;
     int32_t n;
     int32_t g;
     int32_t p;
-    int64_t i_3;
-    int64_t i_4;
+    int64_t i;
+    int64_t i_2;
     int32_t v_2;
     int32_t j_3;
     opt_node *st_2;
@@ -4745,25 +4649,7 @@ exit_block_2:;
                     }
                 }
             }
-            if (ok && ((ld >= 0) && ({
-    a = (opt_nodes + ld)->bcact;
-    pc = (opt_nodes + ld)->bcpc;
-    (({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i = ({
-    i_2 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_2] == opt_fb_stamp) && (opt_fb_keys[i_2] != key)) {
-        i_2 = (i_2 + 1) & 16383;
-    }
-    r_fb_slot = i_2;
-    r_fb_slot; });
-    if (opt_fb_stamps[i] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0; }))) {
+            if (ok && ((ld >= 0) && ((opt_passes_pass_flags_at((opt_nodes + ld)->bcact, (opt_nodes + ld)->bcpc) & FB_DEOPT_HOISTED) == 0))) {
                 if (s < 0) {
                     s = opt_passes_state((opt_blocks + h)->entry_state, index, h);
                     if (opt_full) {
@@ -4812,11 +4698,11 @@ exit_flags_at_act:;
                 (opt_nodes + p)->tkind = (opt_nodes + e)->tkind;
                 (opt_nodes + p)->bcact = (opt_nodes + ld)->bcact;
                 (opt_nodes + p)->bcpc = (opt_nodes + ld)->bcpc;
-                i_3 = (opt_nodes + p)->args + index;
-                opt_operands[i_3] = e;
-                i_4 = (opt_nodes + p)->args + (1 - index);
+                i = (opt_nodes + p)->args + index;
+                opt_operands[i] = e;
+                i_2 = (opt_nodes + p)->args + (1 - index);
                 v_2 = opt_ir_resolve((opt_nodes + st)->b);
-                opt_operands[i_4] = v_2;
+                opt_operands[i_2] = v_2;
                 insert(p, (opt_blocks + h)->first);
                 for (j_3 = 0; j_3 <= opt_node_count - 1; j_3++) {
                     u = opt_nodes + j_3;
@@ -4869,13 +4755,6 @@ static void range_bounds_out_of(int32_t h, int64_t entry, int64_t index)
     int32_t x;
     bool r_is_before;
     int32_t b_2;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_3;
-    int32_t i_2;
     int32_t size;
     int32_t n_2;
     int64_t k;
@@ -4908,25 +4787,7 @@ exit_block:;
     b_2 = (opt_nodes + x)->block;
     r_is_before = (b_2 >= 0) && (!((ps_pre[h] <= ps_pre[b_2]) && (ps_post[b_2] <= ps_post[h])));
 exit_is_before:;
-    r_is_before; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && ({
-    a = nd->bcact;
-    pc = nd->bcpc;
-    (({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i_2 = ({
-    i_3 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_3] == opt_fb_stamp) && (opt_fb_keys[i_3] != key)) {
-        i_3 = (i_3 + 1) & 16383;
-    }
-    r_fb_slot = i_3;
-    r_fb_slot; });
-    if (opt_fb_stamps[i_2] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i_2];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) == 0; }))))) {
+    r_is_before; }) && (((int32_t)(opt_nodes + x)->tkind == T_OBJ) && ((opt_passes_pass_flags_at(nd->bcact, nd->bcpc) & FB_DEOPT_HOISTED) == 0))))) {
                 if (s < 0) {
                     s = opt_passes_state((opt_blocks + h)->entry_state, index, h);
                     if (opt_full) {
@@ -5108,13 +4969,6 @@ static bool ranges_of_loop(int32_t h)
     int64_t ehi;
     int64_t elo;
     int64_t lhi;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_4;
-    int32_t i_3;
     int32_t b;
     int32_t g_2;
     int32_t n_2;
@@ -5129,13 +4983,6 @@ static bool ranges_of_loop(int32_t h)
     int64_t x;
     int64_t best;
     int64_t best_k;
-    int32_t a_2;
-    int32_t pc_2;
-    uint32_t r_flags_at_act_2;
-    int64_t key_2;
-    int32_t r_fb_slot_2;
-    int32_t i_6;
-    int32_t i_5;
     int64_t kk;
     int64_t r_trips_2;
     int64_t x_2;
@@ -5187,7 +5034,7 @@ static bool ranges_of_loop(int32_t h)
     if (index >= 0) {
         counter = counter_of(h, index);
     }
-    can_guard = (index >= 0) && (((jit_flags & JIT_FLAG_HOIST) != 0) && (((opt_blocks + entry)->succ1 < 0) && (hb->entry_state >= 0)));
+    can_guard = (index >= 0) && ((snapshot_mode ? opt_pass_hoist : (jit_flags & JIT_FLAG_HOIST) != 0) && (((opt_blocks + entry)->succ1 < 0) && (hb->entry_state >= 0)));
     ps_c_hi = VM_INT_MAX;
     t0 = -1;
     c = 1;
@@ -5203,25 +5050,7 @@ static bool ranges_of_loop(int32_t h)
         ehi = (opt_nodes + e0)->hi;
         elo = (opt_nodes + e0)->lo;
         lhi = (opt_nodes + limit)->hi;
-        if (((ehi > cap) || (lhi > cap)) && (can_guard && ((ps_loop_cap[h] == 0) && ({
-    a = (opt_nodes + back)->bcact;
-    pc = (opt_nodes + back)->bcpc;
-    !((({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i_3 = ({
-    i_4 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_4] == opt_fb_stamp) && (opt_fb_keys[i_4] != key)) {
-        i_4 = (i_4 + 1) & 16383;
-    }
-    r_fb_slot = i_4;
-    r_fb_slot; });
-    if (opt_fb_stamps[i_3] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i_3];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_HOISTED) != 0); })))) {
+        if (((ehi > cap) || (lhi > cap)) && (can_guard && ((ps_loop_cap[h] == 0) && (!((opt_passes_pass_flags_at((opt_nodes + back)->bcact, (opt_nodes + back)->bcpc) & FB_DEOPT_HOISTED) != 0))))) {
             s = opt_passes_state(hb->entry_state, index, h);
             if (opt_full) {
                 return false;
@@ -5312,25 +5141,7 @@ exit_trips:;
     }
     best = evaluate_loop(h, index, tk, counter);
     best_k = 0;
-    if ((counter >= 0) && (can_guard && ({
-    a_2 = (opt_nodes + ps_c_cond)->bcact;
-    pc_2 = (opt_nodes + ps_c_cond)->bcpc;
-    !((({
-    key_2 = ((((int64_t)a_2) << 32) | (((int64_t)pc_2) & 0xFFFFFFFFLL)) + 1;
-    i_5 = ({
-    i_6 = ((int32_t)(((uint64_t)key_2 * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_6] == opt_fb_stamp) && (opt_fb_keys[i_6] != key_2)) {
-        i_6 = (i_6 + 1) & 16383;
-    }
-    r_fb_slot_2 = i_6;
-    r_fb_slot_2; });
-    if (opt_fb_stamps[i_5] == opt_fb_stamp) {
-        r_flags_at_act_2 = opt_fb_vals[i_5];
-        goto exit_flags_at_act_2;
-    }
-    r_flags_at_act_2 = 4294967295LL;
-exit_flags_at_act_2:;
-    r_flags_at_act_2; }) & FB_DEOPT_HOISTED) != 0); }))) {
+    if ((counter >= 0) && (can_guard && (!((opt_passes_pass_flags_at((opt_nodes + ps_c_cond)->bcact, (opt_nodes + ps_c_cond)->bcpc) & FB_DEOPT_HOISTED) != 0)))) {
         kk = 0x100000000LL;
         while (kk >= 0x1000000) {
             if ((ps_loop_k[h] == 0) || (kk < ps_loop_k[h])) {
@@ -6389,13 +6200,6 @@ static bool sinks(int32_t p, int32_t n, int i)
     int32_t op;
     int32_t s;
     opt_state *st;
-    int32_t a;
-    int32_t pc;
-    uint32_t r_flags_at_act;
-    int64_t key;
-    int32_t r_fb_slot;
-    int32_t i_3;
-    int32_t i_2;
     int32_t b;
     int32_t h;
     int32_t b_2;
@@ -6413,24 +6217,7 @@ static bool sinks(int32_t p, int32_t n, int i)
     if ((op == O_RETURN) && (st->parent >= 0)) {
         return false;
     }
-    a = st->act;
-    pc = st->pc;
-    if (!((({
-    key = ((((int64_t)a) << 32) | (((int64_t)pc) & 0xFFFFFFFFLL)) + 1;
-    i_2 = ({
-    i_3 = ((int32_t)(((uint64_t)key * 6364136223846793005ULL) >> 50)) & 16383;
-    while ((opt_fb_stamps[i_3] == opt_fb_stamp) && (opt_fb_keys[i_3] != key)) {
-        i_3 = (i_3 + 1) & 16383;
-    }
-    r_fb_slot = i_3;
-    r_fb_slot; });
-    if (opt_fb_stamps[i_2] == opt_fb_stamp) {
-        r_flags_at_act = opt_fb_vals[i_2];
-        goto exit_flags_at_act;
-    }
-    r_flags_at_act = 4294967295LL;
-exit_flags_at_act:;
-    r_flags_at_act; }) & FB_DEOPT_OTHER) == 0)) {
+    if (!((opt_passes_pass_flags_at(st->act, st->pc) & FB_DEOPT_OTHER) == 0)) {
         return false;
     }
     b = (opt_nodes + p)->block;
@@ -6814,7 +6601,7 @@ static void type_float_phis(void)
                     v = ({
     n_4 = (opt_blocks + opt_osr_entry)->first;
     while (n_4 >= 0) {
-        if (((int32_t)(opt_nodes + n_4)->op == O_GUARDCLASS) && (((opt_nodes + n_4)->a == v) && ((opt_nodes + n_4)->aux == (int64_t)opt_cls_smallfloat))) {
+        if (((int32_t)(opt_nodes + n_4)->op == O_GUARDCLASS) && (((opt_nodes + n_4)->a == v) && ((opt_nodes + n_4)->aux == (int64_t)(snapshot_mode ? opt_cls_smallfloat : cls_smallfloat)))) {
             r_float_guard_of = n_4;
             goto exit_float_guard_of;
         }
@@ -6826,7 +6613,7 @@ static void type_float_phis(void)
         goto exit_float_guard_of;
     }
     (opt_nodes + g)->a = v;
-    (opt_nodes + g)->aux = (int64_t)opt_cls_smallfloat;
+    (opt_nodes + g)->aux = (int64_t)(snapshot_mode ? opt_cls_smallfloat : cls_smallfloat);
     (opt_nodes + g)->state = opt_osr_state;
     (opt_nodes + g)->flags = NF_GUARD;
     (opt_nodes + g)->tkind = T_FLOAT;
@@ -7675,6 +7462,8 @@ exit_is_numbered:;
     r_is_numbered; })) {
                 if ((int32_t)nd->op == O_LOADFIELD) {
                     nd->aux2 = (nd->aux >= 0) && ((nd->aux < 64) && (fields[nd->aux] > mem)) ? fields[nd->aux] : mem;
+                } else if (((int32_t)nd->op == O_EQ) || (((int32_t)nd->op == O_NE) || (((int32_t)nd->op == O_CLASSOF) || ((int32_t)nd->op == O_CLASSIS)))) {
+                    nd->aux2 = mem;
                 }
                 h = (((uint64_t)((((((int64_t)nd->op * 31 + nd->a) * 31 + nd->b) * 31 + nd->aux) * 31 + nd->aux2) * 31 + (int64_t)nd->tcls)) >> 3) & 4095;
                 found = -1;
@@ -7688,7 +7477,7 @@ exit_is_numbered:;
                 m = ps_heads[h];
                 while ((m >= 0) && (found < 0)) {
                     md = opt_nodes + m;
-                    if ((nd->op == md->op) && ((nd->a == md->a) && ((nd->b == md->b) && ((nd->aux == md->aux) && ((nd->aux2 == md->aux2) && ((nd->tcls == md->tcls) && (nd->tkind == md->tkind)))))) && ((md->block >= 0) && ({
+                    if ((nd->op == md->op) && ((nd->a == md->a) && ((nd->b == md->b) && ((nd->aux == md->aux) && ((nd->aux2 == md->aux2) && ((nd->tcls == md->tcls) && ((nd->tkind == md->tkind) && ((nd->flags & NF_FOLLOW) == (md->flags & NF_FOLLOW)))))))) && ((md->block >= 0) && ({
     x = md->block;
     (ps_pre[x] <= ps_pre[b]) && (ps_post[b] <= ps_post[x]); }))) {
                         found = m;

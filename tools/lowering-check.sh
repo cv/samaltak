@@ -26,8 +26,8 @@ x86_64|amd64) X86_CC=${X86_CC:-cc}; X86_RUN=${X86_RUN:-}; ARM64_CC=${ARM64_CC:-a
    fi
    X86_CC=${X86_CC:-x86_64-linux-gnu-gcc -static}; X86_RUN=${X86_RUN:-qemu-x86_64}; ARM64_CC=${ARM64_CC:-cc}; ARM64_RUN=${ARM64_RUN:-} ;;
 esac
-$X86_CC -std=gnu11 -O1 -w -fsigned-char -o "$DIR/x86" "$DIR"/*.c || exit 1
-$ARM64_CC -std=gnu11 -O1 -w -fsigned-char -o "$DIR/arm64" "$DIR"/*.c || exit 1
+$X86_CC -std=gnu11 -D_GNU_SOURCE -pthread -O1 -w -fsigned-char -o "$DIR/x86" "$DIR"/*.c || exit 1
+$ARM64_CC -std=gnu11 -D_GNU_SOURCE -pthread -O1 -w -fsigned-char -o "$DIR/arm64" "$DIR"/*.c || exit 1
 $X86_RUN "$DIR/x86" "$SEED" "$COUNT" "$LEN" >"$DIR/x86.out" || { echo "lowering-check: x86 run failed ($?)"; tail -3 "$DIR/x86.out"; exit 1; }
 $ARM64_RUN "$DIR/arm64" "$SEED" "$COUNT" "$LEN" >"$DIR/arm64.out" || { echo "lowering-check: arm64 run failed"; exit 1; }
 # programs either side skipped do not count

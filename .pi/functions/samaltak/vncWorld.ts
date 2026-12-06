@@ -215,7 +215,7 @@ async function vncWorld(
       const size = variant === "virtio" ? "" : "--window-size " + windowSize + " ";
       const m = await exec(
         "set -e; D=" + q(dir) + "; mkdir -p \"$D\"; rm -rf \"$D/data\" \"$D/data.img\"; mkdir \"$D/data\"; umask 077; " +
-          "head -c 24 /dev/urandom | base64 | tr -d '/+=\\n' > \"$D/control-token\"; cp \"$D/control-token\" \"$D/data/control-token\"; " +
+          "head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \\n' > \"$D/control-token\"; cp \"$D/control-token\" \"$D/data/control-token\"; " +
           "head -n 1 " + q(pwFile) + " | tr -d ' \\t\\r\\n' > \"$D/data/vnc-password\"; " +
           "printf '%s\\n' --max-heap 2048 " + size + "--control --control-host 0.0.0.0 --control-port 7341 --control-token-file /data/control-token " +
           "--display --display-host 0.0.0.0 --display-port 5900 --display-vnc-auth --display-password-file /data/vnc-password > \"$D/data/samaltak.args\"; " +

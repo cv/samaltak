@@ -1,0 +1,86 @@
+# awfy 2026-11-28 21:05 vm=/Users/schani/.cache/pharo12/vm/Pharo.app/Contents/MacOS/Pharo image=/Users/schani/.cache/pharo12/bench.image vm-args='--maxOldSpaceSize=268435456 --edenSize=24133632' iterations=1
+# run Bounce inner=400
+Bounce,1,32256
+# stats Bounce fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=2970832 cogMethods=17 cogMethodMs=1 cogBlocks=1 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Bounce 32256 us
+# process Bounce wall_us=377223 peak_rss_kib=111760
+# run CD inner=100
+CD,1,197323
+# stats CD fullGCs=0 fullGCMilliseconds=0 scavenges=2 scavengeMilliseconds=6 bytesAllocated=41540368 cogMethods=134 cogMethodMs=1 cogBlocks=11 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total CD 197323 us
+# process CD wall_us=610528 peak_rss_kib=112128
+# run DeltaBlue inner=8000
+DeltaBlue,1,76595
+# stats DeltaBlue fullGCs=0 fullGCMilliseconds=0 scavenges=3 scavengeMilliseconds=12 bytesAllocated=55941536 cogMethods=111 cogMethodMs=1 cogBlocks=16 cogBlockMs=0 cogCompactions=1 cogCompactionMs=0
+# total DeltaBlue 76595 us
+# process DeltaBlue wall_us=468507 peak_rss_kib=115520
+# run Havlak inner=1
+Havlak,1,394814
+# stats Havlak fullGCs=0 fullGCMilliseconds=0 scavenges=42 scavengeMilliseconds=43 bytesAllocated=715462744 cogMethods=171 cogMethodMs=0 cogBlocks=18 cogBlockMs=0 cogCompactions=1 cogCompactionMs=0
+# total Havlak 394814 us
+# process Havlak wall_us=775034 peak_rss_kib=120800
+# run Json inner=7
+Json,1,53922
+# stats Json fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=5696600 cogMethods=71 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Json 53922 us
+# process Json wall_us=457010 peak_rss_kib=112080
+# run List inner=300
+List,1,23610
+# stats List fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=224608 cogMethods=16 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total List 23610 us
+# process List wall_us=372026 peak_rss_kib=111680
+# run Mandelbrot inner=500
+Mandelbrot,1,346487
+# stats Mandelbrot fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=4608 cogMethods=33 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Mandelbrot 346487 us
+# process Mandelbrot wall_us=682700 peak_rss_kib=111744
+# run NBody inner=250000
+NBody,1,359520
+# stats NBody fullGCs=0 fullGCMilliseconds=0 scavenges=8 scavengeMilliseconds=32 bytesAllocated=138016856 cogMethods=79 cogMethodMs=0 cogBlocks=2 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total NBody 359520 us
+# process NBody wall_us=724030 peak_rss_kib=112304
+# run Permute inner=300
+Permute,1,33405
+# stats Permute fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=18040 cogMethods=13 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Permute 33405 us
+# process Permute wall_us=386173 peak_rss_kib=112000
+# run Queens inner=400
+Queens,1,43085
+# stats Queens fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=1665232 cogMethods=14 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Queens 43085 us
+# process Queens wall_us=398001 peak_rss_kib=111776
+# run Richards inner=7
+Richards,1,22258
+# stats Richards fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=22656 cogMethods=106 cogMethodMs=1 cogBlocks=4 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Richards 22258 us
+# process Richards wall_us=411821 peak_rss_kib=112064
+# run Sieve inner=700
+Sieve,1,58591
+# stats Sieve fullGCs=0 fullGCMilliseconds=0 scavenges=2 scavengeMilliseconds=8 bytesAllocated=28029400 cogMethods=106 cogMethodMs=0 cogBlocks=3 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Sieve 58591 us
+# process Sieve wall_us=399200 peak_rss_kib=111904
+# run Storage inner=300
+Storage,1,56946
+# stats Storage fullGCs=0 fullGCMilliseconds=0 scavenges=5 scavengeMilliseconds=17 bytesAllocated=80046600 cogMethods=135 cogMethodMs=0 cogBlocks=3 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Storage 56946 us
+# process Storage wall_us=396846 peak_rss_kib=111984
+# run Towers inner=100
+Towers,1,16457
+# stats Towers fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=38032 cogMethods=19 cogMethodMs=0 cogBlocks=0 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Towers 16457 us
+# process Towers wall_us=379751 peak_rss_kib=111872
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Bounce                  1       32.3       32.3       32.3
+# CD                      1      197.3      197.3      197.3
+# DeltaBlue               1       76.6       76.6       76.6
+# Havlak                  1      394.8      394.8      394.8
+# Json                    1       53.9       53.9       53.9
+# List                    1       23.6       23.6       23.6
+# Mandelbrot              1      346.5      346.5      346.5
+# NBody                   1      359.5      359.5      359.5
+# Permute                 1       33.4       33.4       33.4
+# Queens                  1       43.1       43.1       43.1
+# Richards                1       22.3       22.3       22.3
+# Sieve                   1       58.6       58.6       58.6
+# Storage                 1       56.9       56.9       56.9
+# Towers                  1       16.5       16.5       16.5

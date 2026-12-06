@@ -3,16 +3,19 @@ TestCase subclass: #ControlServerTest
 	classVariableNames: ''
 	package: 'Tests-Remote'!
 
-ControlServerTest comment: 'Tests ControlServer over real TCP sockets on 127.0.0.1 (a free port): JSON-lines requests and responses, the token every request carries, malformed lines, and concurrent clients.'!
+ControlServerTest comment: 'Tests ControlServer over real TCP sockets on 127.0.0.1 (a free port): per-request authentication, JSON lines and concurrent clients.'!
 
 !ControlServerTest methodsFor: 'running'!
 setUp
-	server := ControlServer new startOn: 0.
-	clients := OrderedCollection new
+	clients := OrderedCollection new.
+	server := ControlServer startOn: 0 token: self fixtureToken
 !
 tearDown
-	clients do: [:c | c close].
-	server stop
+	[clients do: [:c | c close]] ensure: [ControlServer stop]
+!
+fixtureToken
+	"Fixed fixture for disposable loopback tests only."
+	^'0123456789abcdef0123456789abcdef'
 !
 connect
 	^clients add: (RemoteSocket connectTo: '127.0.0.1' port: server port)
@@ -29,29 +32,23 @@ readLineFrom: aSocket
 	 (byte := buffer first) = 10] whileFalse: [line nextPut: byte].
 	^String fromUTF8: line contents
 !
-request: aDictionary on: aSocket
-	"With the server's token unless aDictionary has an auth of its own."
-	^self unauthenticated: (self authorized: aDictionary) on: aSocket
+authenticated: aDictionary
+	^aDictionary at: 'auth' put: self fixtureToken; yourself
 !
-unauthenticated: aDictionary on: aSocket
+request: aDictionary on: aSocket
+	^self rawRequest: (self authenticated: aDictionary) on: aSocket
+!
+rawRequest: aDictionary on: aSocket
 	self sendLine: (JSON render: aDictionary) on: aSocket.
 	^JSON parse: (self readLineFrom: aSocket)
 !
-authorized: aDictionary
-	^(aDictionary includesKey: 'auth')
-		ifTrue: [aDictionary]
-		ifFalse: [aDictionary copy at: 'auth' put: server token; yourself]
-!
-ping: anId
-	^self authorized: (Dictionary new at: 'cmd' put: 'ping'; at: 'id' put: anId; yourself)
-!
 eval: aString
-	^self authorized: (Dictionary new at: 'cmd' put: 'eval'; at: 'source' put: aString; yourself)
+	^Dictionary new at: 'cmd' put: 'eval'; at: 'source' put: aString; yourself
 !
-assertUnauthorized: aResponse
+assertRefused: aResponse
 	self deny: (aResponse at: 'ok').
 	self assert: (aResponse at: 'code') equals: 4.
-	self assert: ((aResponse at: 'error') includesSubstring: 'unauthorized')
+	self deny: (aResponse includesKey: 'controlAuth')
 ! !
 
 !ControlServerTest methodsFor: 'tests'!
@@ -59,19 +56,85 @@ testPortAndPing
 	| r |
 	self assert: server port > 0.
 	self assert: server isRunning.
-	r := self request: (self ping: 'a1') on: self connect.
+	r := self request: (Dictionary new at: 'cmd' put: 'ping'; at: 'id' put: 'a1'; yourself) on: self connect.
 	self assert: (r at: 'ok').
-	self assert: (r at: 'id') equals: 'a1'
+	self assert: (r at: 'id') equals: 'a1'.
+	self assert: (r at: 'controlAuth') equals: 1
+!
+testAuthenticationOnEveryRequest
+	| c ping r |
+	c := self connect.
+	ping := Dictionary new at: 'id' put: 1; at: 'cmd' put: 'ping'; yourself.
+	r := self rawRequest: ping on: c.
+	self assertRefused: r.
+	self assert: (r at: 'id') equals: 1.
+	self assert: ((self request: ping copy on: c) at: 'ok').
+	ping at: 'id' put: 2.
+	r := self rawRequest: ping on: c.
+	self assertRefused: r.
+	self assert: (r at: 'id') equals: 2.
+	ping at: 'auth' put: '1123456789abcdef0123456789abcdef'.
+	self assertRefused: (self rawRequest: ping on: c).
+	r := self request: ping on: c.
+	self assert: (r at: 'ok').
+	self assert: (r at: 'controlAuth') equals: 1
+!
+testTokenNormalization
+	| c ping r |
+	c := self connect.
+	ping := Dictionary new at: 'cmd' put: 'ping'; yourself.
+	#('0123456789ABCDEF0123456789ABCDEF' '01234567-89AbCdEf-01234567-89ABCDEF') do: [:token |
+		ping at: 'auth' put: token.
+		r := self rawRequest: ping on: c.
+		self assert: (r at: 'ok').
+		self assert: (r at: 'controlAuth') equals: 1]
+!
+testInvalidTokenFormats
+	| c ping |
+	c := self connect.
+	ping := Dictionary new at: 'cmd' put: 'ping'; yourself.
+	{nil. 42. ''. '0123456789abcdef0123456789abcde'. self fixtureToken, '0'.
+		'0123456-789abcdef-01234567-89abcdef'. '01234567--89abcdef-01234567-89abcdef'.
+		'01234567 89abcdef 01234567 89abcdef'. ' ', self fixtureToken.
+		(String with: (Character value: 16rFF10)), (self fixtureToken copyFrom: 2 to: 32)} do: [:token |
+		ping at: 'auth' put: token.
+		self assertRefused: (self rawRequest: ping on: c)]
+!
+testRefusedEvalHasNoSideEffect
+	| c request |
+	c := self connect.
+	request := self eval: 'Smalltalk at: #ControlServerTestEffect put: 42'.
+	Smalltalk at: #ControlServerTestEffect put: 0.
+	[self assertRefused: (self rawRequest: request on: c).
+	 self assert: (Smalltalk at: #ControlServerTestEffect) equals: 0.
+	 request at: 'auth' put: '1123456789abcdef0123456789abcdef'.
+	 self assertRefused: (self rawRequest: request on: c).
+	 self assert: (Smalltalk at: #ControlServerTestEffect) equals: 0.
+	 self assert: ((self request: request on: c) at: 'ok').
+	 self assert: (Smalltalk at: #ControlServerTestEffect) equals: 42]
+		ensure: [Smalltalk removeKey: #ControlServerTestEffect ifAbsent: []]
+!
+testHandlerNeverSeesAuth
+	| r |
+	RemoteControl registerCommand: 'controlServerTestArguments' handler: [:request |
+		Dictionary new at: 'received' put: request arguments; yourself].
+	[r := self request: (Dictionary new at: 'cmd' put: 'controlServerTestArguments'; at: 'value' put: 42; yourself) on: self connect.
+	 self assert: (r at: 'ok').
+	 self assert: ((r at: 'received') at: 'value') equals: 42.
+	 self deny: ((r at: 'received') includesKey: 'auth')]
+		ensure: [RemoteControl unregisterCommand: 'controlServerTestArguments']
 !
 testNothingIsServedWhileTheImageStartsUp
 	"A request that arrives while the image runs its startup list is answered once the list is done."
-	| c |
+	| c r |
 	SystemDictionary classPool at: #StartingUp put: true.
 	[c := self connect.
-	 self sendLine: (JSON render: (self ping: 'b1')) on: c.
+	 self sendLine: (JSON render: (self authenticated: (Dictionary new at: 'cmd' put: 'ping'; at: 'id' put: 'b1'; yourself))) on: c.
 	 self assert: (c receiveInto: (ByteArray new: 1) timeout: 300) isNil description: 'answered while starting up']
 		ensure: [SystemDictionary classPool at: #StartingUp put: false].
-	self assert: ((JSON parse: (self readLineFrom: c)) at: 'id') equals: 'b1'
+	r := JSON parse: (self readLineFrom: c).
+	self assert: (r at: 'ok').
+	self assert: (r at: 'id') equals: 'b1'
 !
 testWakeupAfterAHostTakesOverIsNotLost
 	"A wakeup due on the server's own Semaphore when a host takes over its sockets: the next one goes to the host's."
@@ -84,47 +147,6 @@ testWakeupAfterAHostTakesOverIsNotLost
 	 server wakeIn: 300.
 	 self deny: (sem waitTimeoutMSecs: 1000) description: 'the wakeup went to the old Semaphore']
 		ensure: [server unhost. Smalltalk vm unregisterExternalSemaphore: index]
-!
-testRequestWithoutTheTokenIsRejected
-	"Without auth, with another token, a prefix of it or not a String: code 4, nothing runs; the same connection then works with it."
-	| c r |
-	c := self connect.
-	Smalltalk at: #ControlServerTestRan put: false.
-	[r := self unauthenticated: (Dictionary new at: 'cmd' put: 'eval'; at: 'source' put: 'Smalltalk at: #ControlServerTestRan put: true'; at: 'id' put: 7; yourself) on: c.
-	 self assertUnauthorized: r.
-	 self assert: (r at: 'id') equals: 7.
-	 {server token reverse. server token allButLast. server token, 'x'. ''. 'x'. 42. nil} do: [:wrong |
-		r := self request: ((self eval: 'Smalltalk at: #ControlServerTestRan put: true') at: 'auth' put: wrong; yourself) on: c.
-		self assertUnauthorized: r].
-	 self deny: (Smalltalk at: #ControlServerTestRan) description: 'an unauthorized request ran'.
-	 r := self request: (self eval: '3 + 4') on: c.
-	 self assert: (r at: 'printString') equals: '7']
-		ensure: [Smalltalk removeKey: #ControlServerTestRan ifAbsent: [nil]]
-!
-testCommandsNeverSeeTheToken
-	| r |
-	RemoteControl registerCommand: 'test-keys' handler: [:q | Dictionary new at: 'keys' put: q arguments keys asSortedCollection asArray; at: 'printed' put: q printString; yourself].
-	[r := self request: (Dictionary new at: 'cmd' put: 'test-keys'; yourself) on: self connect.
-	 self assert: (r at: 'keys') equals: #('cmd').
-	 self deny: ((r at: 'printed') includesSubstring: server token)]
-		ensure: [RemoteControl unregisterCommand: 'test-keys']
-!
-testAuthorizes
-	| t |
-	t := server token.
-	self assert: t size equals: 32.
-	self assert: (t allSatisfy: [:c | '0123456789abcdef' includes: c]).
-	self deny: t = ControlServer newToken.
-	self assert: (server authorizes: t).
-	self assert: (server authorizes: (ControlServer grouped: t)) description: 'grouped as on the screen'.
-	self assert: (server authorizes: ' ', t, (String with: Character lf)).
-	self deny: (server authorizes: t asUppercase).
-	self deny: (server authorizes: (t allButFirst copyWith: (t last = $0 ifTrue: [$1] ifFalse: [$0]))).
-	self deny: (server authorizes: (t first: 16)).
-	self deny: (server authorizes: t, t).
-	self deny: (server authorizes: '').
-	self deny: (server authorizes: nil).
-	self deny: (server authorizes: 12345)
 !
 testEvalOverSocket
 	| c r |
@@ -149,13 +171,16 @@ testBadLines
 	self deny: (r at: 'ok').
 	"blank lines are ignored; the connection still works"
 	self sendLine: '' on: c.
-	r := self request: (self ping: 'c1') on: c.
+	r := self request: (Dictionary new at: 'cmd' put: 'ping'; yourself) on: c.
 	self assert: (r at: 'ok')
 !
 testPipelinedRequests
-	| c r1 r2 |
+	| c r1 r2 first second lf |
 	c := self connect.
-	c sendAll: ('{"id":1,"cmd":"eval","source":"1+1","auth":"', server token, '"}', (String with: Character lf), '{"id":2,"cmd":"eval","source":"2+2","auth":"', server token, '"}', (String with: Character lf)) utf8Encoded.
+	first := self authenticated: ((self eval: '1+1') at: 'id' put: 1; yourself).
+	second := self authenticated: ((self eval: '2+2') at: 'id' put: 2; yourself).
+	lf := String with: Character lf.
+	c sendAll: ((JSON render: first), lf, (JSON render: second), lf) utf8Encoded.
 	r1 := JSON parse: (self readLineFrom: c).
 	r2 := JSON parse: (self readLineFrom: c).
 	self assert: (r1 at: 'id') equals: 1.
@@ -170,7 +195,7 @@ testConcurrentClients
 	Smalltalk at: #ControlServerTestGate put: gate.
 	[slow := self connect.
 	 fast := self connect.
-	 self sendLine: (JSON render: (self eval: '(Smalltalk at: #ControlServerTestGate) wait. #slow')) on: slow.
+	 self sendLine: (JSON render: (self authenticated: (self eval: '(Smalltalk at: #ControlServerTestGate) wait. #slow'))) on: slow.
 	 r := self request: (self eval: '#fast') on: fast.
 	 self assert: (r at: 'printString') equals: '#fast'.
 	 gate signal.
@@ -183,7 +208,7 @@ testConcurrentClients
 testClientDisconnect
 	| c |
 	c := self connect.
-	self request: (self ping: 'd1') on: c.
+	self request: (Dictionary new at: 'cmd' put: 'ping'; yourself) on: c.
 	self assert: server connections size equals: 1.
 	c close.
 	self assert: (self waitFor: [server connections isEmpty])

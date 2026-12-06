@@ -42,7 +42,7 @@ usage
   --jit-opt N        with --jit opt: entries and backward jumps in compiled code before a method is optimized
   --jit-flags        ablations: baseline: ic pic mega regs arith fuse float access prims blocks quick
                      barrier; opt: inline blocks prims unbox calls alloc gvn hoist live ffi-site respec escape;
-                     listings: notes; stress: eager deopt (-name turns one off)
+                     background worker: bg; listings: notes; stress: eager deopt (-name turns one off)
 ' to: libc stderr.
 	libc exit: 64
 !
@@ -109,7 +109,8 @@ main: n argv: v
 	interpreter activeCtx: ctx.
 	self storeRef: proc at: PROC_SUSPENDED put: memory nilOop.
 	gc rememberIfOld: ctx.
-	interpreter interpret.
+	platform run: (self functionPointer: #runInterpreter).
+	jit shutdownWorker.
 	^0
 !
 envMB: name
@@ -130,6 +131,10 @@ defaultEden: maxHeap
 	e < (16 << 20) ifTrue: [^16 << 20].
 	e > (64 << 20) ifTrue: [^64 << 20].
 	^(e + 16r3FFF) bitClear: 16r3FFF
+!
+runInterpreter
+	<function>
+	interpreter interpret
 !
 jitOption: v at: i count: n
 	"--jit MODE, --jit-threshold N, --jit-osr N, --jit-opt N, --jit-flags a,b,-c or --jit-cache MB at v[i]: answer whether it is one (its value is v[i + 1])."

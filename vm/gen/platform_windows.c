@@ -79,6 +79,40 @@ bool platform_windows_close(int32_t win)
     return true;
 }
 
+/* PlatformWindows>>cornerRadius: */
+int corner_radius(int32_t win)
+{
+    SDL_Window *sw;
+    sw = sdl_window(win);
+    if (sw == NULL) {
+        return 0;
+    }
+    return desktop_window_corner_radius(sw);
+}
+
+/* PlatformWindows>>desktopAreaX:y:width:height: */
+bool desktop_area_x(int *x, int *y, int *w, int *h)
+{
+    SDL_Rect local;
+    SDL_Rect *r;
+    const char *a;
+    if (!video_init()) {
+        return false;
+    }
+    memset(&local, 0, sizeof local);
+    r = &local;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), r)) {
+        a = SDL_GetError();
+        snprintf(last_error, LAST_ERROR_SIZE, "SDL_GetDisplayUsableBounds: %s", a);
+        return false;
+    }
+    *x = r->x;
+    *y = r->y;
+    *w = r->w;
+    *h = r->h;
+    return true;
+}
+
 /* PlatformWindows>>displayScale: */
 double display_scale(int32_t win)
 {
@@ -271,6 +305,18 @@ bool present_surface(int32_t win)
     return SDL_UpdateWindowSurface(sw);
 }
 
+/* PlatformWindows>>presenting:width:height: */
+bool platform_windows_presenting(int32_t win, int32_t w, int32_t h)
+{
+    SDL_Window *sw;
+    sw = sdl_window(win);
+    if (sw == NULL) {
+        return false;
+    }
+    platform_host_presenting(sw, w, h);
+    return true;
+}
+
 /* PlatformWindows>>refreshRate: */
 double refresh_rate(int32_t win)
 {
@@ -294,6 +340,17 @@ SDL_Window *sdl_window(int32_t win)
         return (SDL_Window *)NULL;
     }
     return (SDL_Window *)o->ptr;
+}
+
+/* PlatformWindows>>setBackground:rgb: */
+bool set_background(int32_t win, uint32_t rgb)
+{
+    SDL_Window *sw;
+    sw = sdl_window(win);
+    if (sw == NULL) {
+        return false;
+    }
+    return set_window_background(sw, rgb);
 }
 
 /* PlatformWindows>>setCursor: */
@@ -371,6 +428,17 @@ bool set_icon(int32_t win, const uint8_t *pixels, int32_t w, int32_t h)
     ok = SDL_SetWindowIcon(sw, surface);
     SDL_DestroySurface(surface);
     return ok;
+}
+
+/* PlatformWindows>>setMinimumSize:width:height: */
+bool set_minimum_size(int32_t win, int32_t w, int32_t h)
+{
+    SDL_Window *sw;
+    sw = sdl_window(win);
+    if (sw == NULL) {
+        return false;
+    }
+    return SDL_SetWindowMinimumSize(sw, w, h);
 }
 
 /* PlatformWindows>>setOpacity:permille: */
@@ -502,6 +570,15 @@ bool platform_windows_size(int32_t win, int *w, int *h)
     return (sw != NULL) && SDL_GetWindowSize(sw, w, h);
 }
 
+/* PlatformWindows>>systemTheme */
+int system_theme(void)
+{
+    if (!video_init()) {
+        return 0;
+    }
+    return SDL_GetSystemTheme();
+}
+
 /* PlatformWindows>>videoInit */
 bool video_init(void)
 {
@@ -511,6 +588,7 @@ bool video_init(void)
     }
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1");
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         a = SDL_GetError();

@@ -21,6 +21,7 @@ void prim_flush_method_cache(void)
 {
     oop v;
     flush_method_cache();
+    clear_looked_up_m_ds();
     methods_changed();
     opt_methods_changed(nil_oop);
     v = prim_base[0];
@@ -88,6 +89,7 @@ void prim_quit(void)
     oop c;
     int status;
     c = prim_nargs > 0 ? prim_base[1] : nil_oop;
+    shutdown_worker();
     jit_runtime_print_bound_site_trace();
     status = quit_status((c & 1) != 0 ? (int32_t)(((int64_t)c) >> 1) : 0);
     fflush(stdout);
@@ -179,7 +181,7 @@ void prim_vm_banner(void)
 /* SystemPrimitives>>primVMStats */
 void prim_vm_stats(void)
 {
-    int64_t local[51];
+    int64_t local[50];
     int64_t *v;
     uint64_t a;
     int i;
@@ -187,8 +189,8 @@ void prim_vm_stats(void)
     memset(&local, 0, sizeof local);
     v = local;
     vm_stats_into(v);
-    a = alloc_obj(cls_array, F_VAR, 51);
-    for (i = 0; i <= 50; i++) {
+    a = alloc_obj(cls_array, F_VAR, 50);
+    for (i = 0; i <= 49; i++) {
         v_2 = v[i];
         ((oop *)(a + 16))[i] = (uint64_t)((v_2 << 1) | 1);
     }

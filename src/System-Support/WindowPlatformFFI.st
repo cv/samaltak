@@ -1,6 +1,6 @@
 Object subclass: #WindowPlatformFFI
 	instanceVariableNames: ''
-	classVariableNames: 'OpenCall SizeCall PixelSizeCall TitleCall SetSizeCall OpacityCall FillRectsCall IconCall ClipboardGetCall ClipboardSetCall ClipboardDataCall NextEventCall InjectEventCall LastErrorCall HandleCountsCall DroppedCall'
+	classVariableNames: 'OpenCall SizeCall PixelSizeCall TitleCall SetSizeCall OpacityCall FillRectsCall IconCall CornerRadiusCall SystemThemeCall MinimumSizeCall PresentingCall BackgroundCall DesktopAreaCall ClipboardGetCall ClipboardSetCall ClipboardDataCall NextEventCall InjectEventCall LastErrorCall HandleCountsCall DroppedCall'
 	package: 'System-Support'!
 
 WindowPlatformFFI comment: 'Prepared private window/input bindings and their little-endian event codec. Only the hosted platform uses these bindings.'!
@@ -21,6 +21,15 @@ titleCall
 setSizeCall
 	^SetSizeCall ifNil: [SetSizeCall := PlatformFFI bind: #(call 'platform' 'platform_windows_set_size' (i64 i64 i64) i32)]
 !
+backgroundCall
+	^BackgroundCall ifNil: [BackgroundCall := PlatformFFI bind: #(call 'platform' 'platform_windows_set_background' (i64 i64) i32)]
+!
+minimumSizeCall
+	^MinimumSizeCall ifNil: [MinimumSizeCall := PlatformFFI bind: #(call 'platform' 'platform_windows_set_minimum_size' (i64 i64 i64) i32)]
+!
+presentingCall
+	^PresentingCall ifNil: [PresentingCall := PlatformFFI bind: #(call 'platform' 'platform_windows_presenting' (i64 i64 i64) i32)]
+!
 opacityCall
 	^OpacityCall ifNil: [OpacityCall := PlatformFFI bind: #(call 'platform' 'platform_windows_set_opacity' (i64 i64) i32)]
 !
@@ -29,6 +38,15 @@ fillRectsCall
 !
 iconCall
 	^IconCall ifNil: [IconCall := PlatformFFI bind: #(call 'platform' 'platform_windows_set_icon' (i64 bytesWithLength i64) i32)]
+!
+systemThemeCall
+	^SystemThemeCall ifNil: [SystemThemeCall := PlatformFFI bind: #(call 'platform' 'platform_windows_system_theme' () i32)]
+!
+cornerRadiusCall
+	^CornerRadiusCall ifNil: [CornerRadiusCall := PlatformFFI bind: #(call 'platform' 'platform_windows_corner_radius' (i64) i32)]
+!
+desktopAreaCall
+	^DesktopAreaCall ifNil: [DesktopAreaCall := PlatformFFI bind: #(call 'platform' 'platform_windows_desktop_area' (writableBytesWithLength) i32)]
 !
 clipboardGetCall
 	^ClipboardGetCall ifNil: [ClipboardGetCall := PlatformFFI bind: #(call 'platform' 'platform_windows_clipboard_get' (writableBytesWithLength) i32)]

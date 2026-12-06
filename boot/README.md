@@ -23,3 +23,16 @@ Seeded FFI sites contain only an immutable symbolic descriptor and an
 initially nil binding token. The first call prepares the binding in that
 VM, and snapshot restore revalidates VM-local tokens. Preparation does not
 call back into image environment lookup or error reporting.
+
+## Self-hosting VM bootstrap (without `vm/gen`)
+
+`boot/bootvm.c` is a standalone portable C11 + POSIX Stage-0 bytecode
+interpreter (zero external dependencies beyond `-lm`) that can bootstrap the
+native VM (ARM64 on macOS, x86-64 on Linux) directly via `LowtalkCompiler`
+without generating C or using `vm/gen/`:
+
+```sh
+make vm-bootstrap          # Stage 0 -> Stage 1 -> Stage 2 native VM
+make vm-bootstrap-verify   # Also builds Stage 3 and asserts Stage 2 == Stage 3 .o bit-for-bit
+```
+

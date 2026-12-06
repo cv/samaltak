@@ -1,4 +1,4 @@
-"Workloads Pharo 12 runs faster than Samaltak (docs/benchmarks.md): hash tables over weakly hashed keys, huge Integers printed, process switches and forks, becomeForward:, block and perform: calls that leave machine code. Each answers a checksum that must be the same on every system."!
+"Workloads Pharo 12 runs faster than Samaltak (docs/benchmarks.md): hash tables over weakly hashed keys, huge Integers printed, process switches and forks, becomeForward: (and Strings widened and classes reshaped through it), block and perform: calls that leave machine code, allInstances. Each answers a checksum that must be the same on every system."!
 
 Object subclass: #AdvCalls
 	instanceVariableNames: ''
@@ -86,6 +86,46 @@ Benchmark subclass: #AdvPerform3
 	package: 'AWFY'!
 
 Benchmark subclass: #AdvFractions
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvIdWindow
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvRemoveInOrder
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvDenseIds
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvWidenString
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvReshape
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Benchmark subclass: #AdvAllInstances
+	instanceVariableNames: ''
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Object subclass: #AdvShape
+	instanceVariableNames: 'a'
+	classVariableNames: ''
+	package: 'AWFY'!
+
+Object subclass: #AdvInstance
 	instanceVariableNames: ''
 	classVariableNames: ''
 	package: 'AWFY'!
@@ -441,5 +481,118 @@ run: n
 		c := 1.
 		60 timesRepeat: [c := 1 + (1 / (c + k))].
 		sum := sum + (c numerator \\ 1000003) + (c > (3 / 2) ifTrue: [1] ifFalse: [0])].
+	^sum
+! !
+
+!AdvIdWindow methodsFor: 'benchmarking'!
+benchmark
+	^self run: 20000 window: 4000
+!
+verifyResult: result
+	^result = 200010000
+!
+run: n window: w
+	"A table of in-flight request ids: a Dictionary of w consecutive Integer keys; n times the oldest is removed and the next added."
+	| d sum |
+	d := Dictionary new.
+	1 to: w do: [:i | d at: i put: i].
+	sum := 0.
+	1 to: n do: [:i |
+		sum := sum + (d removeKey: i).
+		d at: i + w put: i + w].
+	^sum
+! !
+
+!AdvRemoveInOrder methodsFor: 'benchmarking'!
+benchmark
+	^self run: 14000
+!
+verifyResult: result
+	^result = 196014000
+!
+run: n
+	"A Dictionary of the keys 1 to n emptied in key order."
+	| d sum |
+	d := Dictionary new.
+	1 to: n do: [:i | d at: i put: i * 2].
+	sum := 0.
+	1 to: n do: [:i | sum := sum + (d removeKey: i)].
+	^sum + d size
+! !
+
+!AdvDenseIds methodsFor: 'benchmarking'!
+benchmark
+	^self run: 20000
+!
+verifyResult: result
+	^result = 60000
+!
+run: n
+	"A Dictionary of the ids 1 to n probed with n random ids; a Set of 1 to n and n random Integers."
+	| d s r misses |
+	d := Dictionary new.
+	1 to: n do: [:i | d at: i put: i].
+	r := 12345.
+	misses := 0.
+	1 to: n do: [:i |
+		r := r * 16807 \\ 2147483647.
+		(d includesKey: r) ifFalse: [misses := misses + 1]].
+	s := Set new.
+	1 to: n do: [:i | s add: i].
+	1 to: n do: [:i |
+		r := r * 16807 \\ 2147483647.
+		s add: r].
+	^misses + s size
+! !
+
+!AdvWidenString methodsFor: 'benchmarking'!
+benchmark
+	^self run: 40
+!
+verifyResult: result
+	^result = 338560
+!
+run: n
+	"n Strings of 100 Latin-1 characters each given a euro sign with at:put:."
+	| sum |
+	sum := 0.
+	1 to: n do: [:i | | s |
+		s := String new: 100 withAll: $a.
+		s at: i put: (Character value: 8364).
+		sum := sum + (s at: i) asInteger + s size].
+	^sum
+! !
+
+!AdvReshape methodsFor: 'benchmarking'!
+benchmark
+	^self run: 25
+!
+verifyResult: result
+	^result = 350
+!
+run: n
+	"A class with n live instances gets an instance variable and loses it again."
+	| objs sum |
+	objs := (1 to: n) collect: [:i | AdvShape new instVarAt: 1 put: i; yourself].
+	AwfyPlatform defineClass: #AdvShape instanceVariables: #(#a #b).
+	AwfyPlatform defineClass: #AdvShape instanceVariables: #(#a).
+	sum := 0.
+	objs do: [:o | o class == (Smalltalk at: #AdvShape) ifTrue: [sum := sum + (o instVarAt: 1) + 1]].
+	^sum
+! !
+
+!AdvAllInstances methodsFor: 'benchmarking'!
+benchmark
+	^self run: 20
+!
+verifyResult: result
+	^result = 20000
+!
+run: n
+	"allInstances of a class with 1,000 live instances, n times (Pharo's may include dead ones not yet collected)."
+	| keep sum |
+	keep := (1 to: 1000) collect: [:i | AdvInstance new].
+	sum := 0.
+	n timesRepeat: [AdvInstance allInstances size >= keep size ifTrue: [sum := sum + 1000]].
 	^sum
 ! !

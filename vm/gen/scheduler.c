@@ -1703,13 +1703,13 @@ void vm_stats_into(int64_t *v)
     v[40] = (int64_t)tenure_age;
     v[41] = (int64_t)max_heap_bytes;
     v[42] = (int64_t)heap_reserve;
-    for (i_3 = 0; i_3 <= 3; i_3++) {
+    for (i_3 = 0; i_3 <= 2; i_3++) {
         v[43 + i_3] = opt_stat(9 + (int32_t)i_3);
     }
-    v[47] = (int64_t)stat_reconciles;
-    v[48] = (int64_t)stat_timer_arms;
-    v[49] = (int64_t)stat_survived;
-    v[50] = (int64_t)stat_scavenge_max_us;
+    v[46] = (int64_t)stat_reconciles;
+    v[47] = (int64_t)stat_timer_arms;
+    v[48] = (int64_t)stat_survived;
+    v[49] = (int64_t)stat_scavenge_max_us;
 }
 
 /* Scheduler>>workClockCharge: */

@@ -43,8 +43,8 @@ for a in "$@"; do ARGS="$ARGS '$a'"; done
 RUN="(Smalltalk at: #Extremem) new run: #($ARGS)"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-# wall time, CPU time and peak RSS of the whole process: every GC thread included
-TIME="/usr/bin/time -f #_process_wall_s=%e_user_s=%U_sys_s=%S_maxrss_kb=%M -o $WORK/time"
+# wall time, CPU time and peak RSS of the whole process: every GC thread included (GNU time; gtime on macOS)
+TIME="$(command -v gtime || echo /usr/bin/time) -f #_process_wall_s=%e_user_s=%U_sys_s=%S_maxrss_kb=%M -o $WORK/time"
 
 case $SYSTEM in
 samaltak)

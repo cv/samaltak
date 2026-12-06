@@ -21,7 +21,7 @@ setConversation: anAgentConversation origin: aToolOrNil account: anAccount
 	origin := aToolOrNil.
 	account := anAccount.
 	transcript := AgentTranscript new conversation: conversation; name: 'transcript'; yourself.
-	pane := ScrollPane new content: transcript; yourself.
+	pane := AgentTranscriptPane new content: transcript; yourself.
 	card := AgentLoginCard new name: 'login'; yourself.
 	card signInButton action: [self signIn].
 	(Smalltalk at: #AccountsPanel ifAbsent: [nil]) isNil
@@ -77,6 +77,7 @@ openNativeTitle: aString hidden: aBoolean
 	| world w |
 	world := AppWorld openExtent: 720 @ 640 title: aString hidden: aBoolean main: false resizable: true.
 	world deskColor: self theme paper.
+	world minimumExtent: self minimumWindowExtent.
 	w := AppWindow new title: aString; content: self; yourself.
 	w whenClosed: [self windowClosed].
 	w openIn: world.
@@ -139,6 +140,7 @@ update
 	pane visible: signedIn.
 	card visible: signedIn not.
 	atEnd := pane scrollOffset + pane scrollVisible >= (pane scrollTotal - 20).
+	pane clearResizeAnchor.
 	transcript sync.
 	pane layout.
 	atEnd ifTrue: [pane scrollOffset: pane scrollTotal].

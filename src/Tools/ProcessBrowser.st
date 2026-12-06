@@ -38,7 +38,7 @@ build
 	toolbar spacing: 6; padding: (6 @ 4 corner: 8 @ 4); fixed: 29.
 	meters := LoadMeters new.
 	meters name: 'load'; padding: (8 @ 0 corner: 0 @ 0); fixed: 20;
-		tooltip: 'cpu: the VM''s core (every Process, the GC, the JIT) · jit: the background compiler''s core · gpu: the frames'' GPU time. A Process''s CPU is its share of the VM''s core.'.
+		tooltip: 'cpu: the VM''s core (every Process, the GC, the JIT) · gpu: the frames'' GPU time. A Process''s CPU is its share of the VM''s core.'.
 	table := TableView new name: 'processes'; title: 'Processes'; yourself.
 	table
 		addColumn: (TableColumn title: '' width: 8 draw: [:canvas :rect :p :inverted | self drawStateSquareOn: canvas in: rect for: p inverted: inverted]);
@@ -115,7 +115,7 @@ readingsOf: procs at: now
 	times := IdentityDictionary new.
 	procs do: [:p | times at: p put: p cpuMicroseconds].
 	stats := Smalltalk vm statistics.
-	sample := Array with: now with: times with: stats optBackgroundMicroseconds with: self gpuMicroseconds with: stats jitCompileMicroseconds.
+	sample := Array with: now with: times with: 0 with: self gpuMicroseconds with: stats jitCompileMicroseconds.
 	dt := lastSample isNil ifTrue: [1] ifFalse: [now - lastSample first max: 1].
 	raw := IdentityDictionary new.
 	procs do: [:p |
@@ -125,7 +125,7 @@ readingsOf: procs at: now
 	(shownCpu keys reject: [:p | times includesKey: p]) do: [:p | shownCpu removeKey: p].
 	cpu := IdentityDictionary new.
 	procs do: [:p | cpu at: p put: (self shown: (raw at: p) for: p in: shownCpu)].
-	meters isNil ifFalse: [self updateMeters: raw sample: sample dt: dt jobs: stats optBackgroundJobs].
+	meters isNil ifFalse: [self updateMeters: raw sample: sample dt: dt jobs: 0].
 	lastSample := sample
 !
 shown: new for: key in: aDictionary

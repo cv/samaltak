@@ -75,30 +75,90 @@ vertices: aByteArray offset: byteIndex
 !
 compactVertices
 	"Pack the distinct leaves into one exact-sized buffer, without changing batches or moves."
-	| leaves seen visit size buffers capacity packed offset |
-	leaves := OrderedCollection new.
-	seen := IdentitySet new.
-	visit := [:segment |
-		segment isLeaf
+	^self compactVerticesOf: nil
+!
+compactVerticesOf: aByteArrayOrNil
+	"Pack leaves whose buffer is aByteArrayOrNil (or whose buffer is more than half unused, or all leaves when aByteArrayOrNil is nil) into exact-sized buffers, without changing batches or moves. Fresh leaves (in aByteArrayOrNil) and compacted stale buffers are packed separately so static views stay in their own buffer."
+	| leaves seen size buffers capacity liveByBuffer freshLeaves freshSize staleLeaves staleSize |
+	parts isNil ifTrue: [
+		| count |
+		vertexCount = 0 ifTrue: [^self].
+		count := vertexCount * 40.
+		(aByteArrayOrNil isNil
+			ifTrue: [vertices size > count]
+			ifFalse: [vertices == aByteArrayOrNil or: [count * 2 < vertices size]]) ifTrue: [
+				| packed |
+				packed := ByteArray new: count.
+				packed replaceFrom: 1 to: count with: vertices startingAt: byteOffset + 1.
+				self vertices: packed offset: 0].
+		^self].
+	leaves := OrderedCollection new: 64.
+	seen := IdentitySet new: 64.
+	self collectLeavesInto: leaves seen: seen.
+	leaves isEmpty ifTrue: [^self].
+	aByteArrayOrNil isNil ifTrue: [
+		size := 0.
+		buffers := IdentitySet new: 8.
+		1 to: leaves size do: [:i | | leaf |
+			leaf := leaves at: i.
+			size := size + (leaf vertexCount * 40).
+			buffers add: leaf vertices].
+		capacity := 0.
+		buffers do: [:buffer | capacity := capacity + buffer size].
+		capacity <= size ifTrue: [^self].
+		^self packLeaves: leaves size: size].
+	liveByBuffer := IdentityDictionary new: 8.
+	1 to: leaves size do: [:i | | leaf buf prev |
+		leaf := leaves at: i.
+		buf := leaf vertices.
+		prev := liveByBuffer atOrNil: buf.
+		liveByBuffer at: buf put: (prev isNil ifTrue: [0] ifFalse: [prev]) + (leaf vertexCount * 40)].
+	freshLeaves := nil.
+	freshSize := 0.
+	staleLeaves := nil.
+	staleSize := 0.
+	1 to: leaves size do: [:i | | leaf buf live |
+		leaf := leaves at: i.
+		buf := leaf vertices.
+		buf == aByteArrayOrNil
 			ifTrue: [
-				(segment vertexCount > 0 and: [(seen includes: segment) not]) ifTrue: [
-					seen add: segment.
-					leaves add: segment]]
-			ifFalse: [segment partsDo: [:part :x :y | visit value: part]]].
-	visit value: self.
-	size := leaves inject: 0 into: [:sum :leaf | sum + (leaf vertexCount * 40)].
-	buffers := IdentitySet new.
-	leaves do: [:leaf | buffers add: leaf vertices].
-	capacity := buffers inject: 0 into: [:sum :buffer | sum + buffer size].
-	capacity <= size ifTrue: [^self].
+				freshLeaves isNil ifTrue: [freshLeaves := OrderedCollection new: 8].
+				freshLeaves add: leaf.
+				freshSize := freshSize + (leaf vertexCount * 40)]
+			ifFalse: [
+				live := liveByBuffer at: buf.
+				live * 2 < buf size ifTrue: [
+					staleLeaves isNil ifTrue: [staleLeaves := OrderedCollection new: 16].
+					staleLeaves add: leaf.
+					staleSize := staleSize + (leaf vertexCount * 40)]]].
+	freshLeaves isNil ifFalse: [self packLeaves: freshLeaves size: freshSize].
+	staleLeaves isNil ifFalse: [self packLeaves: staleLeaves size: staleSize]
+!
+collectLeavesInto: leaves seen: seen
+	| i n |
+	parts isNil ifTrue: [
+		(vertexCount > 0 and: [(seen includes: self) not]) ifTrue: [
+			seen add: self.
+			leaves add: self].
+		^self].
+	i := 1.
+	n := parts size.
+	[i <= n] whileTrue: [
+		(parts at: i) collectLeavesInto: leaves seen: seen.
+		i := i + 3]
+!
+packLeaves: leaves size: size
+	| packed offset |
 	packed := ByteArray new: size.
 	offset := 0.
-	leaves do: [:leaf | | count |
+	1 to: leaves size do: [:i | | leaf count |
+		leaf := leaves at: i.
 		count := leaf vertexCount * 40.
 		packed replaceFrom: offset + 1 to: offset + count with: leaf vertices startingAt: leaf byteOffset + 1.
 		offset := offset + count].
 	offset := 0.
-	leaves do: [:leaf |
+	1 to: leaves size do: [:i | | leaf |
+		leaf := leaves at: i.
 		leaf vertices: packed offset: offset.
 		offset := offset + (leaf vertexCount * 40)]
 ! !
@@ -112,10 +172,14 @@ byteOffset
 	^byteOffset
 !
 vertexCount
-	| n |
+	| n i sz |
 	parts isNil ifTrue: [^vertexCount].
 	n := 0.
-	self partsDo: [:each :x :y | n := n + each vertexCount].
+	i := 1.
+	sz := parts size.
+	[i <= sz] whileTrue: [
+		n := n + (parts at: i) vertexCount.
+		i := i + 3].
 	^n
 !
 quadCount
@@ -124,6 +188,10 @@ quadCount
 batches
 	"A leaf's DisplayBatches (first relative to me)."
 	^batches
+!
+parts
+	"A composite segment's flat (part, dx, dy) array, or nil for a leaf."
+	^parts
 !
 isLeaf
 	^parts isNil

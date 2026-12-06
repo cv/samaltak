@@ -1,0 +1,478 @@
+# awfy 2026-11-28 08:02 vm=/tmp/sam-bench/pharo14/pharo-vm/pharo image=/tmp/sam-bench/pharo14/Pharo.image vm-args='' iterations=30
+# run Bounce inner=400
+Bounce,1,91460
+Bounce,2,54676
+Bounce,3,50957
+Bounce,4,49990
+Bounce,5,50576
+Bounce,6,87526
+Bounce,7,53407
+Bounce,8,51148
+Bounce,9,49659
+Bounce,10,49084
+Bounce,11,63163
+Bounce,12,49398
+Bounce,13,48882
+Bounce,14,48975
+Bounce,15,49051
+Bounce,16,74698
+Bounce,17,51075
+Bounce,18,49677
+Bounce,19,49712
+Bounce,20,49217
+Bounce,21,47691
+Bounce,22,70734
+Bounce,23,49508
+Bounce,24,62443
+Bounce,25,64969
+Bounce,26,48581
+Bounce,27,48587
+Bounce,28,48537
+Bounce,29,48776
+Bounce,30,65205
+# stats Bounce fullGCs=0 fullGCMilliseconds=0 scavenges=7 scavengeMilliseconds=153 bytesAllocated=96026960 cogMethods=427 cogMethodMs=2 cogBlocks=65 cogBlockMs=1 cogCompactions=1 cogCompactionMs=1
+# total Bounce 1677362 us
+# run CD inner=100
+CD,1,222024
+CD,2,310953
+CD,3,228155
+CD,4,240061
+CD,5,267121
+CD,6,238303
+CD,7,225623
+CD,8,231219
+CD,9,268106
+CD,10,237703
+CD,11,253362
+CD,12,264943
+CD,13,232139
+CD,14,241474
+CD,15,259515
+CD,16,259834
+CD,17,222830
+CD,18,244493
+CD,19,265209
+CD,20,214063
+CD,21,245028
+CD,22,251680
+CD,23,246361
+CD,24,266843
+CD,25,255779
+CD,26,223873
+CD,27,240636
+CD,28,243644
+CD,29,218362
+CD,30,257861
+# stats CD fullGCs=0 fullGCMilliseconds=0 scavenges=81 scavengeMilliseconds=1855 bytesAllocated=1259333312 cogMethods=450 cogMethodMs=3 cogBlocks=81 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total CD 7377197 us
+# run DeltaBlue inner=8000
+DeltaBlue,1,204655
+DeltaBlue,2,121893
+DeltaBlue,3,114768
+DeltaBlue,4,268453
+DeltaBlue,5,65724
+DeltaBlue,6,78985
+DeltaBlue,7,74994
+DeltaBlue,8,83059
+DeltaBlue,9,82054
+DeltaBlue,10,77361
+DeltaBlue,11,193094
+DeltaBlue,12,66716
+DeltaBlue,13,61508
+DeltaBlue,14,62907
+DeltaBlue,15,67772
+DeltaBlue,16,72142
+DeltaBlue,17,75281
+DeltaBlue,18,100650
+DeltaBlue,19,233267
+DeltaBlue,20,59234
+DeltaBlue,21,72588
+DeltaBlue,22,79293
+DeltaBlue,23,79967
+DeltaBlue,24,86861
+DeltaBlue,25,78692
+DeltaBlue,26,222578
+DeltaBlue,27,71051
+DeltaBlue,28,72926
+DeltaBlue,29,81547
+DeltaBlue,30,83594
+# stats DeltaBlue fullGCs=4 fullGCMilliseconds=572 scavenges=109 scavengeMilliseconds=806 bytesAllocated=1690717512 cogMethods=440 cogMethodMs=2 cogBlocks=84 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total DeltaBlue 3093614 us
+# run Havlak inner=1
+Havlak,1,570253
+Havlak,2,468808
+Havlak,3,664842
+Havlak,4,494827
+Havlak,5,552136
+Havlak,6,639501
+Havlak,7,455506
+Havlak,8,442081
+Havlak,9,432666
+Havlak,10,567980
+Havlak,11,461382
+Havlak,12,493161
+Havlak,13,458467
+Havlak,14,647165
+Havlak,15,471891
+Havlak,16,451414
+Havlak,17,524660
+Havlak,18,651415
+Havlak,19,473316
+Havlak,20,487249
+Havlak,21,469789
+Havlak,22,676037
+Havlak,23,452050
+Havlak,24,523561
+Havlak,25,462723
+Havlak,26,662701
+Havlak,27,499362
+Havlak,28,498855
+Havlak,29,514068
+Havlak,30,588538
+# stats Havlak fullGCs=8 fullGCMilliseconds=1162 scavenges=1388 scavengeMilliseconds=2893 bytesAllocated=21457808560 cogMethods=608 cogMethodMs=3 cogBlocks=99 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Havlak 15756404 us
+# run Json inner=7
+Json,1,40582
+Json,2,39087
+Json,3,52629
+Json,4,39243
+Json,5,54073
+Json,6,37027
+Json,7,37104
+Json,8,57686
+Json,9,37134
+Json,10,37845
+Json,11,69036
+Json,12,37880
+Json,13,36674
+Json,14,54910
+Json,15,36117
+Json,16,54505
+Json,17,36696
+Json,18,36043
+Json,19,53520
+Json,20,36401
+Json,21,35900
+Json,22,55145
+Json,23,36124
+Json,24,49188
+Json,25,35750
+Json,26,35828
+Json,27,62633
+Json,28,41350
+Json,29,34037
+Json,30,55281
+# stats Json fullGCs=0 fullGCMilliseconds=0 scavenges=11 scavengeMilliseconds=211 bytesAllocated=172053664 cogMethods=294 cogMethodMs=2 cogBlocks=44 cogBlockMs=0 cogCompactions=0 cogCompactionMs=0
+# total Json 1325428 us
+# run List inner=300
+List,1,52963
+List,2,59324
+List,3,58773
+List,4,59301
+List,5,59540
+List,6,60116
+List,7,60278
+List,8,60755
+List,9,97298
+List,10,65323
+List,11,67551
+List,12,67697
+List,13,67858
+List,14,68229
+List,15,69390
+List,16,66048
+List,17,64653
+List,18,65285
+List,19,65061
+List,20,66013
+List,21,68719
+List,22,67954
+List,23,67615
+List,24,67795
+List,25,68409
+List,26,68281
+List,27,68452
+List,28,69357
+List,29,71408
+List,30,73657
+# stats List fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=18 bytesAllocated=13760520 cogMethods=401 cogMethodMs=2 cogBlocks=61 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total List 1993103 us
+# run Mandelbrot inner=500
+Mandelbrot,1,309373
+Mandelbrot,2,333984
+Mandelbrot,3,300524
+Mandelbrot,4,301481
+Mandelbrot,5,313741
+Mandelbrot,6,300022
+Mandelbrot,7,303225
+Mandelbrot,8,302135
+Mandelbrot,9,300594
+Mandelbrot,10,299495
+Mandelbrot,11,300383
+Mandelbrot,12,300245
+Mandelbrot,13,299383
+Mandelbrot,14,299378
+Mandelbrot,15,302092
+Mandelbrot,16,299655
+Mandelbrot,17,298767
+Mandelbrot,18,298751
+Mandelbrot,19,299796
+Mandelbrot,20,301098
+Mandelbrot,21,300961
+Mandelbrot,22,301002
+Mandelbrot,23,307819
+Mandelbrot,24,298774
+Mandelbrot,25,298768
+Mandelbrot,26,299112
+Mandelbrot,27,298911
+Mandelbrot,28,298997
+Mandelbrot,29,299670
+Mandelbrot,30,299427
+# stats Mandelbrot fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=25 bytesAllocated=6557000 cogMethods=416 cogMethodMs=2 cogBlocks=61 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Mandelbrot 9067563 us
+# run NBody inner=250000
+NBody,1,675760
+NBody,2,686621
+NBody,3,653592
+NBody,4,697082
+NBody,5,673750
+NBody,6,666631
+NBody,7,651359
+NBody,8,661917
+NBody,9,665600
+NBody,10,662924
+NBody,11,668414
+NBody,12,638471
+NBody,13,650891
+NBody,14,691052
+NBody,15,691420
+NBody,16,684782
+NBody,17,669865
+NBody,18,669093
+NBody,19,650629
+NBody,20,675262
+NBody,21,653825
+NBody,22,682435
+NBody,23,670697
+NBody,24,669876
+NBody,25,672162
+NBody,26,650646
+NBody,27,668860
+NBody,28,669459
+NBody,29,661149
+NBody,30,685407
+# stats NBody fullGCs=0 fullGCMilliseconds=0 scavenges=268 scavengeMilliseconds=6424 bytesAllocated=4148417216 cogMethods=487 cogMethodMs=3 cogBlocks=104 cogBlockMs=1 cogCompactions=1 cogCompactionMs=1
+# total NBody 20069631 us
+# run Permute inner=300
+Permute,1,51643
+Permute,2,50839
+Permute,3,50922
+Permute,4,50923
+Permute,5,51277
+Permute,6,50971
+Permute,7,50979
+Permute,8,50907
+Permute,9,50828
+Permute,10,87047
+Permute,11,51494
+Permute,12,51315
+Permute,13,51174
+Permute,14,51952
+Permute,15,50935
+Permute,16,51027
+Permute,17,51056
+Permute,18,51160
+Permute,19,51345
+Permute,20,50972
+Permute,21,50940
+Permute,22,51065
+Permute,23,51029
+Permute,24,50993
+Permute,25,51101
+Permute,26,50999
+Permute,27,51895
+Permute,28,59103
+Permute,29,51057
+Permute,30,50968
+# stats Permute fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=25 bytesAllocated=7108128 cogMethods=315 cogMethodMs=2 cogBlocks=55 cogBlockMs=1 cogCompactions=1 cogCompactionMs=2
+# total Permute 1577916 us
+# run Queens inner=400
+Queens,1,60453
+Queens,2,84993
+Queens,3,58230
+Queens,4,58886
+Queens,5,59448
+Queens,6,60187
+Queens,7,59642
+Queens,8,59930
+Queens,9,59915
+Queens,10,59379
+Queens,11,102776
+Queens,12,59019
+Queens,13,58928
+Queens,14,58609
+Queens,15,59074
+Queens,16,58682
+Queens,17,82159
+Queens,18,59102
+Queens,19,59384
+Queens,20,60557
+Queens,21,60923
+Queens,22,61163
+Queens,23,60255
+Queens,24,61492
+Queens,25,61177
+Queens,26,85535
+Queens,27,60824
+Queens,28,59291
+Queens,29,59592
+Queens,30,59692
+# stats Queens fullGCs=0 fullGCMilliseconds=0 scavenges=4 scavengeMilliseconds=99 bytesAllocated=56619456 cogMethods=422 cogMethodMs=2 cogBlocks=64 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Queens 1909297 us
+# run Richards inner=7
+Richards,1,38391
+Richards,2,37431
+Richards,3,37218
+Richards,4,37337
+Richards,5,37369
+Richards,6,37281
+Richards,7,37354
+Richards,8,38654
+Richards,9,38453
+Richards,10,37309
+Richards,11,37140
+Richards,12,94375
+Richards,13,37137
+Richards,14,37217
+Richards,15,37104
+Richards,16,37282
+Richards,17,37225
+Richards,18,37101
+Richards,19,37074
+Richards,20,37100
+Richards,21,37122
+Richards,22,37316
+Richards,23,37574
+Richards,24,37170
+Richards,25,37073
+Richards,26,37171
+Richards,27,37033
+Richards,28,37076
+Richards,29,37265
+Richards,30,37308
+# stats Richards fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=28 bytesAllocated=12672152 cogMethods=550 cogMethodMs=3 cogBlocks=87 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Richards 1177660 us
+# run Sieve inner=700
+Sieve,1,132959
+Sieve,2,129917
+Sieve,3,126662
+Sieve,4,128357
+Sieve,5,100255
+Sieve,6,130890
+Sieve,7,125095
+Sieve,8,124622
+Sieve,9,126083
+Sieve,10,139706
+Sieve,11,124775
+Sieve,12,105703
+Sieve,13,131436
+Sieve,14,120449
+Sieve,15,123018
+Sieve,16,122896
+Sieve,17,101593
+Sieve,18,128706
+Sieve,19,120331
+Sieve,20,123180
+Sieve,21,123712
+Sieve,22,99891
+Sieve,23,122794
+Sieve,24,125917
+Sieve,25,131546
+Sieve,26,130009
+Sieve,27,126142
+Sieve,28,102129
+Sieve,29,128935
+Sieve,30,127335
+# stats Sieve fullGCs=0 fullGCMilliseconds=0 scavenges=55 scavengeMilliseconds=1312 bytesAllocated=846876384 cogMethods=304 cogMethodMs=2 cogBlocks=59 cogBlockMs=1 cogCompactions=1 cogCompactionMs=2
+# total Sieve 3685043 us
+# run Storage inner=300
+Storage,1,246478
+Storage,2,258093
+Storage,3,234540
+Storage,4,234644
+Storage,5,243373
+Storage,6,240708
+Storage,7,267744
+Storage,8,222398
+Storage,9,234627
+Storage,10,247751
+Storage,11,260344
+Storage,12,223719
+Storage,13,242706
+Storage,14,229686
+Storage,15,231137
+Storage,16,256258
+Storage,17,229428
+Storage,18,226284
+Storage,19,226599
+Storage,20,251543
+Storage,21,235020
+Storage,22,267940
+Storage,23,234887
+Storage,24,232785
+Storage,25,249105
+Storage,26,239689
+Storage,27,243925
+Storage,28,242616
+Storage,29,237419
+Storage,30,233854
+# stats Storage fullGCs=0 fullGCMilliseconds=0 scavenges=156 scavengeMilliseconds=3693 bytesAllocated=2407408384 cogMethods=391 cogMethodMs=2 cogBlocks=61 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Storage 7225300 us
+# run Towers inner=100
+Towers,1,28125
+Towers,2,27159
+Towers,3,27262
+Towers,4,27375
+Towers,5,27475
+Towers,6,27670
+Towers,7,27545
+Towers,8,27616
+Towers,9,26975
+Towers,10,27034
+Towers,11,27334
+Towers,12,28540
+Towers,13,27338
+Towers,14,28353
+Towers,15,27093
+Towers,16,27485
+Towers,17,56430
+Towers,18,27173
+Towers,19,27049
+Towers,20,27609
+Towers,21,27458
+Towers,22,27830
+Towers,23,27402
+Towers,24,29981
+Towers,25,27063
+Towers,26,27028
+Towers,27,27068
+Towers,28,27083
+Towers,29,26997
+Towers,30,27012
+# stats Towers fullGCs=0 fullGCMilliseconds=0 scavenges=1 scavengeMilliseconds=24 bytesAllocated=2012376 cogMethods=408 cogMethodMs=2 cogBlocks=56 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total Towers 853562 us
+# benchmark            runs   first_ms  steady_ms   total_ms
+# Bounce                  1       91.5       49.7     1677.4
+# CD                      1      222.0      245.0     7377.2
+# DeltaBlue               1      204.7       79.3     3093.6
+# Havlak                  1      570.3      499.4    15756.4
+# Json                    1       40.6       36.7     1325.4
+# List                    1       53.0       68.0     1993.1
+# Mandelbrot              1      309.4      299.4     9067.6
+# NBody                   1      675.8      669.9    20069.6
+# Permute                 1       51.6       51.1     1577.9
+# Queens                  1       60.5       60.6     1909.3
+# Richards                1       38.4       37.2     1177.7
+# Sieve                   1      133.0      123.7     3685.0
+# Storage                 1      246.5      237.4     7225.3
+# Towers                  1       28.1       27.2      853.6

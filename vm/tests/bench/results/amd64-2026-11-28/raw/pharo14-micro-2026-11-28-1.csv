@@ -1,0 +1,308 @@
+# awfy 2026-11-28 08:07 vm=/tmp/sam-bench/pharo14/pharo-vm/pharo image=/tmp/sam-bench/pharo14/Pharo.image vm-args='' iterations=30
+# run MicroFib inner=1
+MicroFib,1,19312
+MicroFib,2,17174
+MicroFib,3,14587
+MicroFib,4,13407
+MicroFib,5,13488
+MicroFib,6,13522
+MicroFib,7,13464
+MicroFib,8,13623
+MicroFib,9,13611
+MicroFib,10,13521
+MicroFib,11,13330
+MicroFib,12,13586
+MicroFib,13,13581
+MicroFib,14,13756
+MicroFib,15,13609
+MicroFib,16,13470
+MicroFib,17,13532
+MicroFib,18,13953
+MicroFib,19,13474
+MicroFib,20,13392
+MicroFib,21,13567
+MicroFib,22,13089
+MicroFib,23,12523
+MicroFib,24,12626
+MicroFib,25,12629
+MicroFib,26,12711
+MicroFib,27,12438
+MicroFib,28,12756
+MicroFib,29,12853
+MicroFib,30,12720
+# stats MicroFib fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=112768 cogMethods=227 cogMethodMs=1 cogBlocks=28 cogBlockMs=1 cogCompactions=1 cogCompactionMs=1
+# total MicroFib 409304 us
+# run MicroLoop inner=1
+MicroLoop,1,95735
+MicroLoop,2,94082
+MicroLoop,3,129201
+MicroLoop,4,109840
+MicroLoop,5,114534
+MicroLoop,6,92966
+MicroLoop,7,89818
+MicroLoop,8,90235
+MicroLoop,9,90986
+MicroLoop,10,90389
+MicroLoop,11,91673
+MicroLoop,12,94466
+MicroLoop,13,92069
+MicroLoop,14,90615
+MicroLoop,15,90085
+MicroLoop,16,90632
+MicroLoop,17,89137
+MicroLoop,18,89430
+MicroLoop,19,89853
+MicroLoop,20,89597
+MicroLoop,21,89904
+MicroLoop,22,89820
+MicroLoop,23,89547
+MicroLoop,24,88258
+MicroLoop,25,88202
+MicroLoop,26,88346
+MicroLoop,27,87891
+MicroLoop,28,87971
+MicroLoop,29,88205
+MicroLoop,30,89052
+# stats MicroLoop fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8291192 cogMethods=395 cogMethodMs=2 cogBlocks=78 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total MicroLoop 2792539 us
+# run MicroFloats inner=1
+MicroFloats,1,68484
+MicroFloats,2,64119
+MicroFloats,3,64838
+MicroFloats,4,64829
+MicroFloats,5,64731
+MicroFloats,6,65299
+MicroFloats,7,66726
+MicroFloats,8,90844
+MicroFloats,9,65794
+MicroFloats,10,65792
+MicroFloats,11,64666
+MicroFloats,12,64483
+MicroFloats,13,64374
+MicroFloats,14,64462
+MicroFloats,15,63977
+MicroFloats,16,64423
+MicroFloats,17,64625
+MicroFloats,18,64459
+MicroFloats,19,65183
+MicroFloats,20,65390
+MicroFloats,21,65536
+MicroFloats,22,65115
+MicroFloats,23,64793
+MicroFloats,24,65755
+MicroFloats,25,64674
+MicroFloats,26,64459
+MicroFloats,27,64569
+MicroFloats,28,64164
+MicroFloats,29,63439
+MicroFloats,30,64147
+# stats MicroFloats fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8287920 cogMethods=473 cogMethodMs=3 cogBlocks=82 cogBlockMs=0 cogCompactions=1 cogCompactionMs=3
+# total MicroFloats 1974149 us
+# run MicroSends inner=1
+MicroSends,1,48164
+MicroSends,2,42930
+MicroSends,3,41949
+MicroSends,4,40792
+MicroSends,5,40847
+MicroSends,6,42667
+MicroSends,7,41941
+MicroSends,8,40954
+MicroSends,9,42269
+MicroSends,10,41535
+MicroSends,11,41084
+MicroSends,12,61905
+MicroSends,13,42092
+MicroSends,14,40255
+MicroSends,15,41573
+MicroSends,16,41703
+MicroSends,17,41707
+MicroSends,18,41249
+MicroSends,19,41370
+MicroSends,20,41814
+MicroSends,21,40492
+MicroSends,22,41486
+MicroSends,23,41162
+MicroSends,24,41123
+MicroSends,25,40547
+MicroSends,26,40493
+MicroSends,27,40876
+MicroSends,28,40850
+MicroSends,29,41040
+MicroSends,30,40880
+# stats MicroSends fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8286120 cogMethods=444 cogMethodMs=3 cogBlocks=81 cogBlockMs=1 cogCompactions=1 cogCompactionMs=2
+# total MicroSends 1267749 us
+# run MicroBlocks inner=1
+MicroBlocks,1,60508
+MicroBlocks,2,57918
+MicroBlocks,3,54711
+MicroBlocks,4,53927
+MicroBlocks,5,60139
+MicroBlocks,6,62616
+MicroBlocks,7,62461
+MicroBlocks,8,62310
+MicroBlocks,9,80002
+MicroBlocks,10,59375
+MicroBlocks,11,59826
+MicroBlocks,12,60095
+MicroBlocks,13,60311
+MicroBlocks,14,60070
+MicroBlocks,15,59835
+MicroBlocks,16,59391
+MicroBlocks,17,55186
+MicroBlocks,18,55275
+MicroBlocks,19,54373
+MicroBlocks,20,56260
+MicroBlocks,21,50849
+MicroBlocks,22,51467
+MicroBlocks,23,51560
+MicroBlocks,24,53826
+MicroBlocks,25,52039
+MicroBlocks,26,53968
+MicroBlocks,27,58479
+MicroBlocks,28,58311
+MicroBlocks,29,58467
+MicroBlocks,30,55102
+# stats MicroBlocks fullGCs=0 fullGCMilliseconds=0 scavenges=0 scavengeMilliseconds=0 bytesAllocated=8287184 cogMethods=447 cogMethodMs=3 cogBlocks=83 cogBlockMs=1 cogCompactions=1 cogCompactionMs=2
+# total MicroBlocks 1738657 us
+# run MicroDict inner=1
+MicroDict,1,725619
+MicroDict,2,494046
+MicroDict,3,761103
+MicroDict,4,496362
+MicroDict,5,743942
+MicroDict,6,597033
+MicroDict,7,689615
+MicroDict,8,520531
+MicroDict,9,669843
+MicroDict,10,488764
+MicroDict,11,708239
+MicroDict,12,530827
+MicroDict,13,550907
+MicroDict,14,536321
+MicroDict,15,999746
+MicroDict,16,555858
+MicroDict,17,1110901
+MicroDict,18,609256
+MicroDict,19,1082461
+MicroDict,20,584138
+MicroDict,21,1138553
+MicroDict,22,573899
+MicroDict,23,1084120
+MicroDict,24,576489
+MicroDict,25,1122423
+MicroDict,26,659092
+MicroDict,27,1081858
+MicroDict,28,609448
+MicroDict,29,1153555
+MicroDict,30,516833
+# stats MicroDict fullGCs=15 fullGCMilliseconds=6099 scavenges=150 scavengeMilliseconds=5117 bytesAllocated=2629833736 cogMethods=387 cogMethodMs=3 cogBlocks=66 cogBlockMs=1 cogCompactions=0 cogCompactionMs=0
+# total MicroDict 21971782 us
+# run MicroStrings inner=1
+MicroStrings,1,123295
+MicroStrings,2,122447
+MicroStrings,3,507550
+MicroStrings,4,136180
+MicroStrings,5,116233
+MicroStrings,6,477909
+MicroStrings,7,119455
+MicroStrings,8,477398
+MicroStrings,9,116284
+MicroStrings,10,478039
+MicroStrings,11,125495
+MicroStrings,12,121743
+MicroStrings,13,461991
+MicroStrings,14,117879
+MicroStrings,15,136799
+MicroStrings,16,123233
+MicroStrings,17,459126
+MicroStrings,18,122128
+MicroStrings,19,490943
+MicroStrings,20,115555
+MicroStrings,21,463138
+MicroStrings,22,128476
+MicroStrings,23,124717
+MicroStrings,24,480032
+MicroStrings,25,120986
+MicroStrings,26,135239
+MicroStrings,27,121025
+MicroStrings,28,488592
+MicroStrings,29,124033
+MicroStrings,30,490662
+# stats MicroStrings fullGCs=11 fullGCMilliseconds=3761 scavenges=14 scavengeMilliseconds=186 bytesAllocated=514541096 cogMethods=444 cogMethodMs=3 cogBlocks=97 cogBlockMs=1 cogCompactions=1 cogCompactionMs=1
+# total MicroStrings 7626582 us
+# run MicroAlloc inner=1
+MicroAlloc,1,236971
+MicroAlloc,2,264052
+MicroAlloc,3,259951
+MicroAlloc,4,228811
+MicroAlloc,5,220771
+MicroAlloc,6,279193
+MicroAlloc,7,224454
+MicroAlloc,8,241680
+MicroAlloc,9,243628
+MicroAlloc,10,257044
+MicroAlloc,11,205487
+MicroAlloc,12,240030
+MicroAlloc,13,223685
+MicroAlloc,14,229828
+MicroAlloc,15,241023
+MicroAlloc,16,219883
+MicroAlloc,17,233471
+MicroAlloc,18,248119
+MicroAlloc,19,239702
+MicroAlloc,20,227619
+MicroAlloc,21,263481
+MicroAlloc,22,243985
+MicroAlloc,23,241813
+MicroAlloc,24,223687
+MicroAlloc,25,246454
+MicroAlloc,26,269796
+MicroAlloc,27,253173
+MicroAlloc,28,224194
+MicroAlloc,29,243714
+MicroAlloc,30,225036
+# stats MicroAlloc fullGCs=0 fullGCMilliseconds=0 scavenges=233 scavengeMilliseconds=5527 bytesAllocated=3608301848 cogMethods=447 cogMethodMs=2 cogBlocks=82 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total MicroAlloc 7200735 us
+# run MicroFactorial inner=1
+MicroFactorial,1,11733
+MicroFactorial,2,33262
+MicroFactorial,3,37291
+MicroFactorial,4,31688
+MicroFactorial,5,33716
+MicroFactorial,6,10445
+MicroFactorial,7,35615
+MicroFactorial,8,34309
+MicroFactorial,9,37389
+MicroFactorial,10,36098
+MicroFactorial,11,10615
+MicroFactorial,12,37217
+MicroFactorial,13,39315
+MicroFactorial,14,33776
+MicroFactorial,15,32342
+MicroFactorial,16,10037
+MicroFactorial,17,32428
+MicroFactorial,18,33755
+MicroFactorial,19,31464
+MicroFactorial,20,31298
+MicroFactorial,21,10221
+MicroFactorial,22,32594
+MicroFactorial,23,31118
+MicroFactorial,24,32334
+MicroFactorial,25,34683
+MicroFactorial,26,10034
+MicroFactorial,27,34002
+MicroFactorial,28,32972
+MicroFactorial,29,34058
+MicroFactorial,30,31699
+# stats MicroFactorial fullGCs=0 fullGCMilliseconds=0 scavenges=24 scavengeMilliseconds=568 bytesAllocated=373055488 cogMethods=173 cogMethodMs=1 cogBlocks=23 cogBlockMs=0 cogCompactions=1 cogCompactionMs=1
+# total MicroFactorial 877508 us
+# benchmark            runs   first_ms  steady_ms   total_ms
+# MicroFib                1       19.3       12.9      409.3
+# MicroLoop               1       95.7       89.1     2792.5
+# MicroFloats             1       68.5       64.6     1974.1
+# MicroSends              1       48.2       41.1     1267.7
+# MicroBlocks             1       60.5       55.1     1738.7
+# MicroDict               1      725.6      659.1    21971.8
+# MicroStrings            1      123.3      128.5     7626.6
+# MicroAlloc              1      237.0      241.8     7200.7
+# MicroFactorial          1       11.7       32.3      877.5

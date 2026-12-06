@@ -1,6 +1,6 @@
 VMCoreModule subclass: #JitRuntime
-	instanceVariableNames: 'stubs baseline brt cache asm analysis jitMode jitFlags jitThreshold jitOsrThreshold jitCacheMB cacheOpened flushPending releasePending invalidations stateBlock methodTable tableCount methodCounts youngMethods youngCount youngOverflow mapPcs mapOffsets mapCount sendPushed performFn performArgsFn statCompiled statFailed statBytecodes statCompileUs statCodeBytes statCacheFlushes statEntries statExits statResumes statOsr feedback optimizer jitOptThreshold optCounts copying bottomReturned perfMap jitDump jitDumpIndex ffi'
-	classVariableNames: 'JIT_BASELINE JIT_FLAG_ACCESS JIT_FLAG_ALLOC JIT_FLAG_ARITH JIT_FLAG_BARRIER JIT_FLAG_BG JIT_FLAG_BLOCKS JIT_FLAG_CALLS JIT_FLAG_COLD JIT_FLAG_DEOPT JIT_FLAG_EAGER JIT_FLAG_FLOAT JIT_FLAG_FUSE JIT_FLAG_GVN JIT_FLAG_HOIST JIT_FLAG_IC JIT_FLAG_INLINE JIT_FLAG_LAST JIT_FLAG_LIVE JIT_FLAG_MEGA JIT_FLAG_NOTES JIT_FLAG_PIC JIT_FLAG_PRIMS JIT_FLAG_QUICK JIT_FLAG_REGS JIT_FLAG_UNBOX JIT_MAX_COUNT JIT_MAX_MAP JIT_MAX_YOUNG JIT_NONE JIT_OPT JIT_PROLOGUE_BYTES JIT_PROLOGUE_BYTES_X64 JIT_TABLE_SIZE JM_DEAD JM_ENTRY JM_FAILED JM_NOTES JM_OSR JIT_FLAG_FFI_SITE JIT_FLAG_RESPEC JIT_FLAG_ESCAPE JIT_FLAG_UNTAG'
+	instanceVariableNames: 'stubs baseline brt cache asm analysis jitMode jitFlags jitThreshold jitOsrThreshold jitCacheMB cacheOpened flushPending releasePending invalidations stateBlock methodTable tableCount methodCounts youngMethods youngCount youngOverflow mapPcs mapOffsets mapCount sendPushed performFn performArgsFn statCompiled statFailed statBytecodes statCompileUs statCodeBytes statCacheFlushes statEntries statExits statResumes statOsr feedback optimizer jitOptThreshold optCounts copying bottomReturned perfMap jitDump jitDumpIndex ffi dropPending allHeaders allHeaderCount'
+	classVariableNames: 'JIT_BASELINE JIT_FLAG_ACCESS JIT_FLAG_ALLOC JIT_FLAG_ARITH JIT_FLAG_BARRIER JIT_FLAG_BG JIT_FLAG_BLOCKS JIT_FLAG_CALLS JIT_FLAG_COLD JIT_FLAG_DEOPT JIT_FLAG_EAGER JIT_FLAG_ESCAPE JIT_FLAG_FFI_SITE JIT_FLAG_FLOAT JIT_FLAG_FUSE JIT_FLAG_GVN JIT_FLAG_HOIST JIT_FLAG_IC JIT_FLAG_INLINE JIT_FLAG_LAST JIT_FLAG_LIVE JIT_FLAG_MEGA JIT_FLAG_NOTES JIT_FLAG_PIC JIT_FLAG_PRIMS JIT_FLAG_QUICK JIT_FLAG_REGS JIT_FLAG_RESPEC JIT_FLAG_UNBOX JIT_FLAG_UNTAG JIT_MAX_COUNT JIT_MAX_MAP JIT_MAX_YOUNG JIT_NONE JIT_OPT JIT_PROLOGUE_BYTES JIT_PROLOGUE_BYTES_X64 JIT_TABLE_SIZE JM_DEAD JM_ENTRY JM_FAILED JM_NOTES JM_OSR'
 	package: 'VM-Jit'!
 
 JitRuntime comment: 'The runtime every compiler''s machine code runs on (docs/jit.md, Shared runtime): configuration (--jit, --jit-threshold, --jit-osr, --jit-flags, --jit-cache), the compiled methods (JitMethod headers in the code cache, found by the method''s identity hash; their methods are GC roots, young ones listed for scavenges), the interpreter''s hooks (activated:, resume:, backJump:), the functions machine code calls (interrupt:, interruptAtEntry:, closure:, makeArray:, widow:, writeBarrier:value:), code cache flushes, statistics.
@@ -12,9 +12,9 @@ declarations
 	^#((stubs JitStubs) (baseline JitBaselineCompiler) (brt JitBaselineRuntime) (cache CodeCache) (ffi FFIPrimitives) (asm JitAssembler) (analysis BytecodeAnalysis)
 		(feedback JitFeedback) (optimizer OptRuntime)
 		(jitMode int32_t) (jitFlags uint32_t) (jitThreshold int64_t 2) (jitOsrThreshold int64_t 50) (jitOptThreshold int64_t 1000) (jitCacheMB int64_t 64)
-		(cacheOpened bool) (flushPending bool) (releasePending bool) (invalidations uint64_t)
+		(cacheOpened bool) (flushPending bool) (dropPending bool) (releasePending bool) (invalidations uint64_t)
 		(stateBlock 'JitState[1]')
-		(methodTable 'JitMethod *[JIT_TABLE_SIZE]') (tableCount int64_t) (methodCounts 'uint16_t[JIT_TABLE_SIZE]')
+		(methodTable 'JitMethod *[JIT_TABLE_SIZE]') (allHeaders 'JitMethod *[JIT_TABLE_SIZE]') (allHeaderCount int32_t) (tableCount int64_t) (methodCounts 'uint16_t[JIT_TABLE_SIZE]')
 		(youngMethods 'JitMethod *[JIT_MAX_YOUNG]') (youngCount int32_t) (youngOverflow bool) (optCounts 'int32_t[JIT_TABLE_SIZE]')
 		(mapPcs 'uint32_t[JIT_MAX_MAP]') (mapOffsets 'uint32_t[JIT_MAX_MAP]') (mapCount int32_t)
 		(sendPushed int32_t)
@@ -49,10 +49,10 @@ initialize
 	JIT_FLAG_DEOPT := 524288.
 	JIT_FLAG_HOIST := 1048576.
 	JIT_FLAG_LIVE := 2097152.
-	"the optimizing tier compiles on a helper thread where there is one (OptRuntime>>background)"
-	JIT_FLAG_BG := 4194304.
-	JIT_FLAG_COLD := 8388608.
-	JIT_FLAG_FFI_SITE := 16777216.
+	JIT_FLAG_FFI_SITE := 4194304.
+	"the optimizing tier's passes and register allocation run on a worker thread (OptRuntime>>bgRequest:lower:)"
+	JIT_FLAG_BG := 8388608.
+	JIT_FLAG_COLD := 16777216.
 	"loops of optimized code that call closures passed in move to their variants for them (OptRuntime>>respecialize:)"
 	JIT_FLAG_RESPEC := 33554432.
 	"objects that do not escape optimized code are not allocated (OptPasses>>scalarReplace:)"
@@ -170,22 +170,8 @@ escapeFlag
 untagFlag
 	^JIT_FLAG_UNTAG
 !
-bgFlag
-	^JIT_FLAG_BG
-!
 coldFlag
 	^JIT_FLAG_COLD
-!
-backgroundState
-	"jitParameters: -1 if the optimizing tier compiles on the VM's thread, else its helper's state (0 idle, 1 working on a job, 2 the job waiting to be installed)."
-	<function>
-	jitMode = JIT_OPT ifFalse: [^-1].
-	^optimizer bgState
-!
-backgroundHold: aBoolean
-	"jitParameters: (tests) while held, a job the helper finished is neither installed nor dropped."
-	<function>
-	optimizer bgHold: aBoolean
 !
 optThreshold
 	^jitOptThreshold
@@ -277,6 +263,12 @@ modeName: m
 	m = JIT_BASELINE ifTrue: [^'baseline'].
 	^'none'
 !
+bgFlag
+	^JIT_FLAG_BG
+!
+flushPending
+	^flushPending
+!
 flagNamed: name length: n
 	"The bit of the ablation flag called name (n bytes), 0 if there is none."
 	(self is: name length: n named: 'arith') ifTrue: [^JIT_FLAG_ARITH].
@@ -335,8 +327,8 @@ flagName: bit
 	bit = JIT_FLAG_UNBOX ifTrue: [^'unbox'].
 	bit = JIT_FLAG_CALLS ifTrue: [^'calls'].
 	bit = JIT_FLAG_FFI_SITE ifTrue: [^'ffi-site'].
-	bit = JIT_FLAG_EAGER ifTrue: [^'eager'].
 	bit = JIT_FLAG_BG ifTrue: [^'bg'].
+	bit = JIT_FLAG_EAGER ifTrue: [^'eager'].
 	bit = JIT_FLAG_COLD ifTrue: [^'cold'].
 	bit = JIT_FLAG_RESPEC ifTrue: [^'respec'].
 	bit = JIT_FLAG_ESCAPE ifTrue: [^'escape'].
@@ -369,6 +361,7 @@ setMode: m
 	"optimized frames keep the cache from being flushed: they become Contexts"
 	self noOptFrames ifFalse: [interpreter materializeAll].
 	jitMode := m.
+	optimizer bgInvalidate.
 	flushPending := true.
 	invalidations := invalidations + 1.
 	interpreter flushMethodCache.
@@ -378,14 +371,15 @@ setFlags: f
 	<function>
 	self noOptFrames ifFalse: [interpreter materializeAll].
 	jitFlags := f.
+	optimizer bgInvalidate.
 	flushPending := true.
 	invalidations := invalidations + 1
 !
 defaults
-	"Before the command line: --jit opt, threshold 2, OSR after 50 backward jumps, optimization after 1000 entries and backward jumps, 64 MB, every flag but notes and the stress flags eager and deopt."
+	"Before the command line: --jit opt, threshold 2, OSR after 50 backward jumps, optimization after 1000 entries and backward jumps, 64 MB, background compilation on, notes, eager and deopt off."
 	<function>
 	jitMode := JIT_OPT.
-	jitFlags := ((JIT_FLAG_LAST << 1) - 1 bitClear: ((JIT_FLAG_NOTES bitOr: JIT_FLAG_EAGER) bitOr: JIT_FLAG_DEOPT)) asUInt32
+	jitFlags := ((JIT_FLAG_LAST * 2 - 1) bitClear: ((JIT_FLAG_NOTES bitOr: JIT_FLAG_EAGER) bitOr: JIT_FLAG_DEOPT)) asUInt32
 !
 start
 	"After the image is loaded. Where machine code does not run (in the simulator) the JIT stays off, whatever --jit says."
@@ -399,6 +393,18 @@ start
 	self refreshState.
 	cache canRunCode ifFalse: [jitMode := JIT_NONE].
 	(jitMode ~= JIT_NONE and: [self ensureOpen not]) ifTrue: [self fatal: 'cannot open a %lld MB code cache' with: jitCacheMB]
+!
+shutdownWorker
+	<function>
+	optimizer bgShutdown
+!
+beforeCollection
+	<function>
+	optimizer bgInvalidate
+!
+bgTest: cmd method: m
+	<function>
+	^optimizer bgTest: cmd method: m
 !
 printBoundSiteTrace
 	<function>
@@ -566,6 +572,7 @@ refreshState
 	stateBlock contextClass: memory clsContext.
 	brt refresh.
 	stateBlock cstackLimit: interpreter cstackLimit.
+	stateBlock forwarders: (gc forwardersExist ifTrue: [1] ifFalse: [0]).
 	self resetStress
 !
 resetStress
@@ -696,11 +703,14 @@ lookup: m
 insert: h
 	| i |
 	tableCount >= ((JIT_TABLE_SIZE quo: 4) * 3) ifTrue: [
+		optimizer bgInvalidate.
 		flushPending := true.
 		^false].
 	i := (self hashOf: h method) bitAnd: JIT_TABLE_SIZE - 1.
 	[(methodTable at: i) notNull] whileTrue: [i := (i + 1) bitAnd: JIT_TABLE_SIZE - 1].
 	methodTable at: i put: h.
+	allHeaders at: allHeaderCount put: h.
+	allHeaderCount := allHeaderCount + 1.
 	tableCount := tableCount + 1.
 	(self isYoung: h method) ifTrue: [
 		youngCount < JIT_MAX_YOUNG
@@ -737,10 +747,12 @@ headerAt: i
 !
 requestFlush
 	"The code cache is full: flush it at the next interpreter hook."
+	optimizer bgInvalidate.
 	flushPending := true
 !
 codeResetTo: address
 	"Drop code compiled from address on (for a disassembly only)."
+	optimizer bgInvalidate.
 	brt forgetSlotsFrom: address.
 	cache resetTo: address
 !
@@ -812,6 +824,9 @@ kSetter
 kLeaf
 	^K_LEAF
 !
+isMethodOrMDOrRootMethod: m
+	^memory isMethodOrMDOrRootClass: (self loadRef: m at: CM_CLASS)
+!
 callLeaf: e base: base argc: n
 	"Call e's leaf primitive on the n arguments and receiver at base; answer whether it succeeded (its result at base)."
 	(interpreter callPrimitive: e prim base: base argc: n) = PS_OK ifFalse: [^false].
@@ -872,6 +887,8 @@ compile: m mode: md notes: wantNotes
 	cache beginWriting.
 	asm beginAt: start limit: cache limit.
 	asm recordNotes: wantNotes.
+	(self unlikely: gc forwardersExist) ifTrue: [interpreter healColdMethod: m].
+	gc noteMethodAssets: m.
 	ok := (analysis analyze: m) and: [
 		md caseOf: {
 			[JIT_BASELINE] -> [baseline compile: m].
@@ -881,6 +898,7 @@ compile: m mode: md notes: wantNotes
 	(asm isFull: err) ifTrue: [
 		asm recordNotes: false.
 		cache endWritingFrom: start size: 0.
+		optimizer bgInvalidate.
 		flushPending := true.
 		scheduler resumeCharging.
 		^self null].
@@ -892,6 +910,7 @@ compile: m mode: md notes: wantNotes
 	asm recordNotes: false.
 	cache endWritingFrom: start size: cache top - start.
 	h isNull ifTrue: [
+		optimizer bgInvalidate.
 		flushPending := true.
 		scheduler resumeCharging.
 		^self null].
@@ -1016,6 +1035,7 @@ addressFor: f
 	(self isCode: f code) ifFalse: [^0].
 	h := self cCoerce: f code to: 'JitMethod *'.
 	h mode = JIT_OPT ifTrue: [^optimizer resume: f].
+	dropPending ifTrue: [^0].
 	off := self mapOffsetOf: h pc: f ip - (interpreter methodBcs: f method).
 	off < 0 ifTrue: [^0].
 	^h codeStart + off asUInt64
@@ -1024,6 +1044,7 @@ kill: h
 	"h's code must not run again: frames using it go back to the interpreter for good."
 	<function>
 	| f |
+	optimizer bgInvalidate.
 	cache beginWriting.
 	h method: memory nilOop.
 	h flags: (h flags bitOr: JM_DEAD).
@@ -1052,6 +1073,9 @@ methodsChangedFor: sel
 !
 dropAllCode
 	"Code that may be wrong now: running code leaves at its next runtime call, all code is dropped before Smalltalk goes on."
+	optimizer bgInvalidate.
+	jitMode = JIT_OPT ifTrue: [optimizer invalidateAll].
+	dropPending := true.
 	flushPending := true.
 	invalidations := invalidations + 1
 !
@@ -1066,10 +1090,12 @@ flushCode
 	"Drop all machine code (none is on the native stack): frames continue in the interpreter."
 	<function>
 	| used |
+	optimizer bgQuiesce.
 	used := cacheOpened ifTrue: [cache top] ifFalse: [0].
 	0 to: interpreter nframes - 1 do: [:i | (interpreter frames + i) code: (jitMode = JIT_NONE ifTrue: [0] ifFalse: [1])].
 	libc memset: methodTable value: 0 size: 8 * JIT_TABLE_SIZE.
 	libc memset: methodCounts value: 0 size: 2 * JIT_TABLE_SIZE.
+	allHeaderCount := 0.
 	tableCount := 0.
 	youngCount := 0.
 	youngOverflow := false.
@@ -1079,7 +1105,9 @@ flushCode
 	optimizer flushed.
 	brt flushed.
 	interpreter flushMethodCache.
+	interpreter clearLookedUpMDs.
 	flushPending := false.
+	dropPending := false.
 	statCacheFlushes := statCacheFlushes + 1.
 	releasePending ifTrue: [
 		releasePending := false.
@@ -1191,8 +1219,24 @@ rawBaseOf: f
 rawTopOf: f
 	^optimizer rawTopOf: f
 !
+forwarded: o
+	"becomeForward: makes o a forwarder: machine code follows forwarders from now on; optimized code that embeds o may have folded its class and is invalidated, and so is a background job's result (built before, it may embed o)."
+	<function>
+	stateBlock forwarders: 1.
+	jitMode = JIT_OPT ifFalse: [^self].
+	optimizer bgInvalidate.
+	optimizer invalidateEmbedding: o
+!
+optFramesHold: o
+	"An optimized frame holds o (it may know o's class)."
+	<function>
+	jitMode = JIT_OPT ifFalse: [^false].
+	0 to: interpreter nframes - 1 do: [:i |
+		((self isOptFrame: interpreter frames + i) and: [interpreter frame: i holds: o]) ifTrue: [^true]].
+	^false
+!
 becomeMethod: from
-	"from is about to be replaced: if it is a compiled method, its code must not run for its successor."
+	"from is about to be replaced: if it is a compiled method (or a compiled method's literals or bytecodes), its code must not run for its successor."
 	<function>
 	| h |
 	jitMode = JIT_NONE ifTrue: [^self].
@@ -1200,15 +1244,54 @@ becomeMethod: from
 	jitMode = JIT_OPT ifTrue: [optimizer invalidateAll].
 	h := self lookup: from.
 	h notNull ifTrue: [self kill: h].
+	self killMethodsUsingAsset: from.
 	(self baselineCode and: [cacheOpened]) ifTrue: [brt unlinkAll]
+!
+afterBecome
+	"After an eager becomeForward: has rewritten the heap: recheck nil-test inlining against the updated methods/bytecodes."
+	<function>
+	(self baselineCode and: [cacheOpened]) ifTrue: [brt nilTestsChanged: 0]
+!
+noteMethodAssets
+	<function>
+	| h |
+	jitMode = JIT_NONE ifTrue: [^self].
+	0 to: allHeaderCount - 1 do: [:i |
+		h := allHeaders at: i.
+		((self hasCode: h) and: [(h flags bitAnd: JM_DEAD) = 0 and: [h method ~= memory nilOop]]) ifTrue: [
+			gc noteMethodAssets: h method]].
+	self baselineCode ifTrue: [brt noteNilMethodAssets].
+	jitMode = JIT_OPT ifTrue: [optimizer noteMethodAssets]
+!
+usesMethodAsset: o
+	"o is CM_LITERALS or CM_BYTECODES of any live compiled method (or method inlined into live optimized code or nil-test optimization)."
+	<function>
+	| h |
+	jitMode = JIT_NONE ifTrue: [^false].
+	0 to: allHeaderCount - 1 do: [:i |
+		h := allHeaders at: i.
+		((self hasCode: h) and: [(h flags bitAnd: JM_DEAD) = 0 and: [h method ~= memory nilOop]]) ifTrue: [
+			(interpreter method: h method usesAsset: o) ifTrue: [^true]]].
+	(self baselineCode and: [brt usesNilMethodAsset: o]) ifTrue: [^true].
+	^jitMode = JIT_OPT and: [optimizer usesMethodAsset: o]
+!
+killMethodsUsingAsset: from
+	<function>
+	| h m |
+	0 to: allHeaderCount - 1 do: [:i |
+		h := allHeaders at: i.
+		((self hasCode: h) and: [(h flags bitAnd: JM_DEAD) = 0]) ifTrue: [
+			m := h method.
+			((self isPtr: m) and: [m ~= memory nilOop and: [(self loadRef: m at: CM_LITERALS) = from or: [(self loadRef: m at: CM_BYTECODES) = from]]]) ifTrue: [
+				self kill: h]]]
 !
 headersValid: valid
 	<function>
 	| h |
-	0 to: JIT_TABLE_SIZE - 1 do: [:i |
-		h := methodTable at: i.
-		(h notNull and: [(valid call: h method) not]) ifTrue: [^false].
-		(h notNull and: [h opt ~= 0 and: [(optimizer headerValid: (self cCoerce: h opt to: 'JitMethod *') with: valid) not]]) ifTrue: [^false]].
+	0 to: allHeaderCount - 1 do: [:i |
+		h := allHeaders at: i.
+		(valid call: h method) ifFalse: [^false].
+		(h opt ~= 0 and: [(optimizer headerValid: (self cCoerce: h opt to: 'JitMethod *') with: valid) not]) ifTrue: [^false]].
 	^true
 ! !
 
@@ -1218,6 +1301,7 @@ activated: f
 	<function>
 	| h |
 	self prepare.
+	dropPending ifTrue: [^self].
 	h := (self isCode: f code)
 		ifTrue: [self best: (self cCoerce: f code to: 'JitMethod *')]
 		ifFalse: [self codeOf: f method counting: true].
@@ -1232,6 +1316,7 @@ resume: f
 	<function>
 	| a |
 	self prepare.
+	(dropPending and: [(self isOptFrame: f) not]) ifTrue: [^self].
 	a := self addressFor: f.
 	a = 0 ifTrue: [^self].
 	statResumes := statResumes + 1.
@@ -1242,6 +1327,7 @@ backJump: f
 	<function>
 	| n h a |
 	self prepare.
+	dropPending ifTrue: [^self].
 	f code = 0 ifTrue: [^self].
 	(self isCode: f code) ifFalse: [
 		n := f code.
@@ -1264,6 +1350,7 @@ resumeContext: looping
 	<function>
 	| a |
 	self prepare.
+	dropPending ifTrue: [^self].
 	a := self contextEntry: looping.
 	a = 0 ifTrue: [^self].
 	looping ifTrue: [statOsr := statOsr + 1] ifFalse: [statResumes := statResumes + 1].
@@ -1346,7 +1433,7 @@ sync: f
 		f method: (self cCoerce: f code to: 'JitMethod *') method.
 		brt canonicalizeBelow: f].
 	interpreter syncFrame: f.
-	f lits: (self slotsOf: (self loadRef: f method at: CM_LITERALS))
+	f lits: (self slotsOf: (self literalsOf: f method))
 !
 canonicalizeBelow: f
 	"Baseline frames suspended below f (top, its pc and sp stored) become canonical: the runtime may collect, flush or leave."
@@ -1385,9 +1472,9 @@ specialFast: k base: base
 	| a b x y c i v fx fy |
 	a := base at: 0.
 	b := base at: 1.
-	k = 19 ifTrue: [^self bool: a = b].
-	k = 20 ifTrue: [^self bool: a ~= b].
-	k = 29 ifTrue: [^memory classOf: a].
+	k = 19 ifTrue: [^self bool: (a = b or: [gc forwardersExist and: [(memory follow: a) = (memory follow: b)]])].
+	k = 20 ifTrue: [^self bool: (a = b or: [gc forwardersExist and: [(memory follow: a) = (memory follow: b)]]) not].
+	k = 29 ifTrue: [^memory classOf: (gc forwardersExist ifTrue: [memory follow: a] ifFalse: [a])].
 	(k = 27 or: [k = 28]) ifTrue: [
 		((self isPtr: a) and: [(self rawClass: a) = memory clsPoint]) ifTrue: [^self loadRef: a at: k - 27].
 		^0].
@@ -1490,6 +1577,7 @@ dispatch: e frame: f argc: n
 			^0].
 		^self activate: m frame: f argc: n ecode: (self errorCodeFor: m) code: 0].
 	(kind bitAnd: K_CONST) ~= 0 ifTrue: [
+		(gc forwardersExist and: [e lits ~= (self slotsOf: (self literalsOf: e method))]) ifTrue: [^self activate: m frame: f argc: n ecode: -1 code: 0].
 		e qconst ~= 0 ifTrue: [base at: 0 put: e qconst].
 		^0].
 	(e nset = n and: [n ~= 0]) ifTrue: [
@@ -1779,11 +1867,11 @@ VMStruct subclass: #JitState
 	classVariableNames: ''
 	package: 'VM-Jit'!
 
-JitState comment: 'What machine code reads through x22: nil, true and false and the classes inline paths check (refreshed after every GC; tagClasses by the low 3 bits of an immediate), the interrupt flag (set with the scheduler''s, cleared by the runtime''s interrupt check), the allocation sample''s flag (set with it when the VM takes an allocation sample, cleared once it is recorded: optimized code checks it after calls that may run a primitive), the frames array, the native stack pointer jit_enter left (exits reset it), the young space''s bounds (the store barrier). Baseline code also uses: stackLimit (a callee''s fp at or above it takes the entry''s slow path: the C stack is nearly full, or an interrupt is pending, which sets it to 0; stackLimitNormal is its value otherwise), baseFrame and baseRecord (the first Frame and native frame record of the activations since jit_enter: frame f''s record is baseRecord - (f - baseFrame) / 4), the address of eden''s top and limit (edenBox), the megamorphic and block caches (JitBaselineRuntime), and words the runtime answers through (result, ecode) or reads (primRet: where a C primitive returns to). Optimized code also uses: cstackLimit (the highest slot address a frame may use), the deoptimization stress counter, where a guard that fails saves the registers (dump: x0-x31, then d0-d31), and oopTable: the objects its class checks compare with and the other constants it loads on arm64 (OptCodegen>>oopSlotOf:; one load from x22, where a pc-relative literal is two operations on the Cortex-X925), filled as code is generated, GC roots, emptied when the code cache is flushed.'!
+JitState comment: 'What machine code reads through x22: nil, true and false and the classes inline paths check (refreshed after every GC; tagClasses by the low 3 bits of an immediate), the interrupt flag (set with the scheduler''s, cleared by the runtime''s interrupt check), whether some object is a forwarder (becomeForward:; machine code then follows the operands of == and the receivers of blocks), the allocation sample''s flag (set with it when the VM takes an allocation sample, cleared once it is recorded: optimized code checks it after calls that may run a primitive), the frames array, the native stack pointer jit_enter left (exits reset it), the young space''s bounds (the store barrier). Baseline code also uses: stackLimit (a callee''s fp at or above it takes the entry''s slow path: the C stack is nearly full, or an interrupt is pending, which sets it to 0; stackLimitNormal is its value otherwise), baseFrame and baseRecord (the first Frame and native frame record of the activations since jit_enter: frame f''s record is baseRecord - (f - baseFrame) / 4), the address of eden''s top and limit (edenBox), the megamorphic and block caches (JitBaselineRuntime), and words the runtime answers through (result, ecode) or reads (primRet: where a C primitive returns to). Optimized code also uses: cstackLimit (the highest slot address a frame may use), the deoptimization stress counter, where a guard that fails saves the registers (dump: x0-x31, then d0-d31), and oopTable: the objects its class checks compare with and the other constants it loads on arm64 (OptCodegen>>oopSlotOf:; one load from x22, where a pc-relative literal is two operations on the Cortex-X925), filled as code is generated, GC roots, emptied when the code cache is flushed.'!
 
 !JitState class methodsFor: 'declaring'!
 fields
-	^#((nilOop oop) (trueOop oop) (falseOop oop) (interrupt int32_t) (allocSample int32_t) (frames uint64_t) (exitSp uint64_t) (youngLo uint64_t) (youngHi uint64_t)
+	^#((nilOop oop) (trueOop oop) (falseOop oop) (interrupt int32_t) (allocSample int32_t) (forwarders int32_t) (pad int32_t) (frames uint64_t) (exitSp uint64_t) (youngLo uint64_t) (youngHi uint64_t)
 		(arrayClass oop) (pointClass oop)
 		(stackLimit uint64_t) (stackLimitNormal uint64_t) (baseFrame uint64_t) (baseRecord uint64_t)
 		(edenBox uint64_t)

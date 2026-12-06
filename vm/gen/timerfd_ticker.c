@@ -82,7 +82,7 @@ void ticker_start(void)
 /* TimerfdTicker>>threadCycles */
 int64_t thread_cycles(void)
 {
-    return -1;
+    return -1LL;
 }
 
 #endif

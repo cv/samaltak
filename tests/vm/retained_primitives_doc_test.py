@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BASES = ("necessity", "policy")
 IMAGE_DISPLAY_IDS = set(range(200, 207))
 # The fork's primitives (cv/samaltak), registered after the audit and outside it, as 422 is; upstream's registry has
-# 185 slots. One retired or added here changes this list and the catalog's fork-total and sdl-total. Retired into
+# 186 slots (183 jitWorkerTest since its background optimizer). One retired or added here changes this list and the catalog's fork-total and sdl-total. Retired into
 # typed vm:core exports (docs/ffi-fork.md), their numbers not reused: 119 and 122 (core_bytes_mismatch, _last_mismatch), 207 (core_png_filter),
 # 212 (core_raw_bytes_replace).
 FORK_PRIMITIVES = {
@@ -142,7 +142,7 @@ def main():
     fork = {number: registry.get(number) for number in FORK_PRIMITIVES}
     check(fork == FORK_PRIMITIVES, f"The fork's primitives changed: expected {FORK_PRIMITIVES}, registered {fork}")
     check(FORK_PRIMITIVES.keys().isdisjoint(set(keep) | retired), "The fork's primitives must be outside the audit")
-    check(len(registry) - len(FORK_PRIMITIVES) == 185, "Expected 185 hosted SDL registry slots beside the fork's")
+    check(len(registry) - len(FORK_PRIMITIVES) == 186, "Expected 186 hosted SDL registry slots beside the fork's")
     check(registry.get(422) == "windowSetPosition" and 422 not in keep,
           "SDL slot 422 must be registered outside the original Keep catalog")
     check(set(keep) <= registry.keys(), f"Audit IDs missing from registry: {set(keep) - registry.keys()}")

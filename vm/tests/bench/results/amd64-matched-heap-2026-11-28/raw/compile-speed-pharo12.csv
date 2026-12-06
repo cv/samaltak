@@ -1,0 +1,116 @@
+# compile-speed 2026-11-28 11:51 vm=/workspace/repo/vm/build/samaltak image=/workspace/repo/build/samaltak.image vm-args='--max-heap 256 --eden 16' pharo=/tmp/heap-bench/pharo12/pharo-vm/pharo pharo-args='--maxOldSpaceSize=268435456 --edenSize=24133632' opt-flags=eager,-bg rounds=10 awfy-rounds=3
+# corpus,config,round,probes,compiled,bytes,instrs,compile_us,wall_us,code_bytes,extra
+full,baseline,1,630,634,18883,13937,3471,4262,761792,countedBytes=18926 failures=0
+full,baseline,10,630,634,18883,13937,3454,4248,761792,countedBytes=18926 failures=0
+full,baseline,2,630,634,18883,13937,3412,4244,761792,countedBytes=18926 failures=0
+full,baseline,3,630,634,18883,13937,4059,4880,761792,countedBytes=18926 failures=0
+full,baseline,4,630,634,18883,13937,3532,4366,761792,countedBytes=18926 failures=0
+full,baseline,5,630,634,18883,13937,4106,4916,761792,countedBytes=18926 failures=0
+full,baseline,6,630,634,18883,13937,3471,4295,761792,countedBytes=18926 failures=0
+full,baseline,7,630,634,18883,13937,3388,4171,761792,countedBytes=18926 failures=0
+full,baseline,8,630,634,18883,13937,3866,4720,761792,countedBytes=18926 failures=0
+full,baseline,9,630,634,18883,13937,3351,4172,761792,countedBytes=18926 failures=0
+full,cog,1,630,631,16400,15386,3000,2905,267968,xray=630 blocks=0 compactions=0
+full,cog,10,630,631,16400,15386,3000,2864,267968,xray=630 blocks=0 compactions=0
+full,cog,2,630,633,16400,15386,3000,2884,267968,xray=630 blocks=0 compactions=0
+full,cog,3,630,633,16400,15386,3000,2922,267968,xray=630 blocks=0 compactions=0
+full,cog,4,630,632,16400,15386,3000,2857,267968,xray=630 blocks=0 compactions=0
+full,cog,5,630,632,16400,15386,3000,2908,267968,xray=630 blocks=0 compactions=0
+full,cog,6,630,631,16400,15386,3000,2706,267968,xray=630 blocks=0 compactions=0
+full,cog,7,630,632,16400,15386,3000,2908,267968,xray=630 blocks=0 compactions=0
+full,cog,8,630,632,16400,15386,3000,2912,267968,xray=630 blocks=0 compactions=0
+full,cog,9,630,632,16400,15386,3000,2858,267968,xray=630 blocks=0 compactions=0
+full,opt,1,630,599,18883,13937,37158,43473,1012056,lowerUs=3974 failures=35 countedBytes=16160
+full,opt,10,630,599,18883,13937,37456,43807,1012056,lowerUs=3986 failures=35 countedBytes=16160
+full,opt,2,630,599,18883,13937,37329,43606,1012056,lowerUs=3974 failures=35 countedBytes=16160
+full,opt,3,630,600,18883,13937,37934,44188,1018024,lowerUs=4062 failures=35 countedBytes=16200
+full,opt,4,630,600,18883,13937,37201,43942,1018024,lowerUs=4052 failures=35 countedBytes=16200
+full,opt,5,630,599,18883,13937,37411,43808,1012056,lowerUs=4054 failures=35 countedBytes=16160
+full,opt,6,630,614,18883,13937,52668,45523,1037704,lowerUs=-8598 failures=36 countedBytes=17134
+full,opt,7,630,599,18883,13937,37312,43641,1012056,lowerUs=3954 failures=35 countedBytes=16160
+full,opt,8,630,599,18883,13937,37343,43629,1012056,lowerUs=4013 failures=35 countedBytes=16160
+full,opt,9,630,615,18883,13937,51703,44153,1038128,lowerUs=-8748 failures=36 countedBytes=17140
+noblock,baseline,1,591,595,15526,11614,3319,4034,614904,countedBytes=15569 failures=0
+noblock,baseline,10,591,595,15526,11614,3249,3965,614904,countedBytes=15569 failures=0
+noblock,baseline,2,591,595,15526,11614,2933,3628,614904,countedBytes=15569 failures=0
+noblock,baseline,3,591,596,15526,11614,4375,4067,1117528,countedBytes=22374 failures=0
+noblock,baseline,4,591,596,15526,11614,4317,3836,1116112,countedBytes=22236 failures=0
+noblock,baseline,5,591,595,15526,11614,2912,3660,614904,countedBytes=15569 failures=0
+noblock,baseline,6,591,596,15526,11614,4389,4189,1117528,countedBytes=22374 failures=0
+noblock,baseline,7,591,595,15526,11614,3312,4076,614904,countedBytes=15569 failures=0
+noblock,baseline,8,591,595,15526,11614,3410,4151,614904,countedBytes=15569 failures=0
+noblock,baseline,9,591,595,15526,11614,3620,4345,614904,countedBytes=15569 failures=0
+noblock,cog,1,591,592,14569,13805,2000,2577,242136,xray=591 blocks=0 compactions=0
+noblock,cog,10,591,593,14569,13805,2000,2592,242136,xray=591 blocks=0 compactions=0
+noblock,cog,2,591,592,14569,13805,3000,2598,242136,xray=591 blocks=0 compactions=0
+noblock,cog,3,591,592,14569,13805,2000,2596,242136,xray=591 blocks=0 compactions=0
+noblock,cog,4,591,594,14569,13805,2000,2604,242136,xray=591 blocks=0 compactions=0
+noblock,cog,5,591,593,14569,13805,2000,2540,242136,xray=591 blocks=0 compactions=0
+noblock,cog,6,591,592,14569,13805,2000,2577,242136,xray=591 blocks=0 compactions=0
+noblock,cog,7,591,593,14569,13805,2000,2566,242136,xray=591 blocks=0 compactions=0
+noblock,cog,8,591,593,14569,13805,2000,2558,242136,xray=591 blocks=0 compactions=0
+noblock,cog,9,591,592,14569,13805,2000,2562,242136,xray=591 blocks=0 compactions=0
+noblock,opt,1,591,595,15526,11614,35165,40352,974744,lowerUs=3331 failures=1 countedBytes=15604
+noblock,opt,10,591,594,15526,11614,34955,40415,967104,lowerUs=3389 failures=1 countedBytes=15564
+noblock,opt,2,591,595,15526,11614,34743,40000,971736,lowerUs=3274 failures=1 countedBytes=15604
+noblock,opt,3,591,609,15526,11614,46803,41465,990824,lowerUs=-5606 failures=2 countedBytes=16538
+noblock,opt,4,591,594,15526,11614,34577,40022,967104,lowerUs=3238 failures=1 countedBytes=15564
+noblock,opt,5,591,610,15526,11614,45712,41596,995456,lowerUs=-5181 failures=2 countedBytes=16578
+noblock,opt,6,591,609,15526,11614,45972,41854,990880,lowerUs=-5348 failures=2 countedBytes=16538
+noblock,opt,7,591,594,15526,11614,34400,39853,967104,lowerUs=3250 failures=1 countedBytes=15564
+noblock,opt,8,591,594,15526,11614,34914,40453,967104,lowerUs=3316 failures=1 countedBytes=15564
+noblock,opt,9,591,594,15526,11614,34665,40140,967104,lowerUs=3278 failures=1 countedBytes=15564
+#
+# corpus config rounds probes compiled bytes instrs compile_us(median; cog: mean) us/method us/byte us/instr wall_us(median) wall/method code/byte code/instr
+# full     baseline   10  630    634  18883  13937    3471.0    5.47  0.1838  0.2490    4278.8    6.79   40.3   54.7
+# full     cog        10  630    632  16400  15386    3000.0    4.75  0.1829  0.1950    2894.2    4.59   16.3   17.4
+# full     opt        10  630    599  18883  13937   37377.0   62.40  1.9794  2.6819   43807.8   69.54   53.6   72.6
+# noblock  baseline   10  591    595  15526  11614    3364.5    5.65  0.2167  0.2897    4050.8    6.85   39.6   52.9
+# noblock  cog        10  591    592  14569  13805    2100.0    3.54  0.1441  0.1521    2577.0    4.36   16.6   17.5
+# noblock  opt        10  591    594  15526  11614   34934.5   58.76  2.2501  3.0080   40383.5   68.33   62.4   83.5
+# config benchmark runs first_ms(median) compile_ms(mean) share_of_first% compiled_units code_compaction_ms
+# baseline  Bounce         3      37.78      0.267     0.7     26.0     0.00
+# baseline  CD             3     179.02      0.838     0.5    119.0     0.00
+# baseline  DeltaBlue      3      56.42      0.831     1.5    109.7     0.00
+# baseline  Havlak         3     413.36      0.863     0.2    132.0     0.00
+# baseline  Json           3      70.44      0.547     0.8     85.0     0.00
+# baseline  List           3      31.39      0.235     0.7     26.0     0.00
+# baseline  Mandelbrot     3     199.79      0.246     0.1     22.0     0.00
+# baseline  NBody          3     496.22      0.502     0.1     51.0     0.00
+# baseline  Permute        3      36.07      0.230     0.6     21.0     0.00
+# baseline  Queens         3      34.79      0.242     0.7     25.0     0.00
+# baseline  Richards       3      34.66      0.624     1.8    107.7     0.00
+# baseline  Sieve          3      46.13      0.226     0.5     22.0     0.00
+# baseline  Storage        3      52.28      0.261     0.5     26.0     0.00
+# baseline  Towers         3      22.97      0.267     1.2     28.0     0.00
+# cog       Bounce         3      53.58      0.333     0.6     18.0     0.00
+# cog       CD             3     196.84      1.000     0.5    170.7     0.00
+# cog       DeltaBlue      3      76.99      0.667     0.9    105.7     0.00
+# cog       Havlak         3     386.86      0.667     0.2    168.0     0.00
+# cog       Json           3      35.68      0.000     0.0     77.3     0.00
+# cog       List           3      41.67      0.000     0.0     15.7     0.00
+# cog       Mandelbrot     3     299.80      0.000     0.0     37.7     0.00
+# cog       NBody          3     489.72      1.000     0.2     75.0     0.00
+# cog       Permute        3      52.66      0.333     0.6     11.7     0.00
+# cog       Queens         3      65.38      0.000     0.0     14.0     0.00
+# cog       Richards       3      38.31      0.000     0.0     98.0     0.00
+# cog       Sieve          3      87.28      1.000     1.1     54.7     0.33
+# cog       Storage        3      87.65      0.000     0.0     56.0     0.33
+# cog       Towers         3      28.35      0.000     0.0     20.0     0.00
+# opt       Bounce         3      15.32      2.656    17.3     35.3     0.00
+# opt       CD             3      82.40     16.284    19.8    174.3     0.00
+# opt       DeltaBlue      3     110.63     76.828    69.4    204.7     0.00
+# opt       Havlak         3     140.97     31.248    22.2    195.7     0.00
+# opt       Json           3      47.73     27.046    56.7    127.3     0.00
+# opt       List           3      12.04      0.636     5.3     30.0     0.00
+# opt       Mandelbrot     3      54.00      2.262     4.2     23.0     0.00
+# opt       NBody          3      90.46      3.662     4.0     47.0     0.00
+# opt       Permute        3      22.35      1.231     5.5     25.3     0.00
+# opt       Queens         3      19.68      2.679    13.6     35.7     0.00
+# opt       Richards       3      16.12      2.175    13.5    115.3     0.00
+# opt       Sieve          3      24.33      1.120     4.6     24.7     0.00
+# opt       Storage        3      29.79      0.503     1.7     27.0     0.00
+# opt       Towers         3      13.52      1.442    10.7     34.7     0.00
+# baseline  TOTAL first iterations 1711.3 ms, compile 6.2 ms, 0.4%
+# cog       TOTAL first iterations 1940.8 ms, compile 5.0 ms, 0.3%
+# opt       TOTAL first iterations 679.3 ms, compile 169.8 ms, 25.0%

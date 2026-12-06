@@ -7,18 +7,24 @@ SystemMonitorHeapChart comment: 'I am the System Monitor''s heap chart (MB): old
 
 !SystemMonitorHeapChart methodsFor: 'painting'!
 paintColumn: x index: k from: t0 to: t1
-	| old eden budget full any h oldRow edenRow budgetRow s0 ink |
+	| data serial idx s o old eden budget full any h oldRow edenRow budgetRow s0 ink |
 	old := 0.
 	eden := 0.
 	budget := 0.
 	full := false.
 	any := false.
-	self data from: t0 to: t1 do: [:s :o |
-		any := true.
-		old := old max: s oldUsed.
-		eden := s edenFill.
-		budget := budget max: s oldBudget.
-		(s fullGCs > 0 and: [s time >= t0 and: [s time < t1]]) ifTrue: [full := true]].
+	data := self data.
+	serial := data serial.
+	idx := data serialAtOrAfter: t0.
+	[idx <= serial and: [(s := data sampleAt: idx) start < t1]] whileTrue: [
+		o := (s time min: t1) - (s start max: t0).
+		o > 0 ifTrue: [
+			any := true.
+			old := old max: s oldUsed.
+			eden := s edenFill.
+			budget := budget max: s oldBudget.
+			(s fullGCs > 0 and: [s time >= t0 and: [s time < t1]]) ifTrue: [full := true]].
+		idx := idx + 1].
 	h := form height.
 	any ifFalse: [self paintBackground: x to: h index: k. ^tops at: x + 1 put: nil].
 	oldRow := self rowOf: old / 1048576.0.

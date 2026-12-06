@@ -1,5 +1,5 @@
 Object subclass: #Compositor
-	instanceVariableNames: 'world displayWindow renderer process running vsync vsyncIndex wake sleeping skip tickTimeout lastTick idleFrames frameCount presenting requests recorder lastFrameWork onWorkClock ownsWorkClock gpuTimer clock knownProcesses lastCpu lastScan lastRecord lastError lastErrorTime pipelineVersion standIn tickCount compositeBytes restMs differ items previousList previousStamps previousItems fullNext presentedCount countsFrame lastDamage frameTap previousOverlay previousOverlayStamps'
+	instanceVariableNames: 'world displayWindow renderer process running vsync vsyncIndex wake sleeping skip tickTimeout lastTick idleFrames frameCount presenting requests recorder lastFrameWork onWorkClock ownsWorkClock gpuTimer clock knownProcesses lastCpu lastScan lastRecord lastError lastErrorTime pipelineVersion standIn tickCount compositeBytes restMs differ items previousList previousStamps previousItems fullNext presentedCount countsFrame lastDamage frameTap previousOverlay previousOverlayStamps knownLastCpu knownCount scanProcs scanCpus compositeCanvas compositeList renderQueue lateDelay lastGcCount lastGcMicros'
 	classVariableNames: 'Probe Running'
 	package: 'UI-Windows'!
 
@@ -27,8 +27,13 @@ setWorld: aWorld
 	countsFrame := true.
 	fullNext := true.
 	requests := SharedQueue new.
-	lastCpu := IdentityDictionary new.
-	knownProcesses := #().
+	knownProcesses := Array new: 64.
+	knownLastCpu := Array new: 64 withAll: 0.
+	knownCount := 0.
+	scanProcs := Array new: 64.
+	scanCpus := Array new: 64 withAll: 0.
+	renderQueue := OrderedCollection new.
+	lateDelay := Delay new.
 	lastScan := -1000000000.
 	lastErrorTime := 0
 ! !
@@ -208,18 +213,22 @@ dropStandIn
 !Compositor methodsFor: 'running'!
 run
 	[running and: [self isLoopProcess]] whileTrue: [
+		[self runLoop] on: Error do: [:e |
+			self reportError: e.
+			presenting := false.
+			e return: nil]]
+!
+runLoop
+	[running and: [self isLoopProcess]] whileTrue: [
 		self waitForTick.
 		(running and: [self isLoopProcess]) ifTrue: [
 			tickCount := tickCount + 1.
-			[gpuTimer poll.
-			 onWorkClock ifTrue: [self frameOnWorkClock] ifFalse: [self frame]] on: Error do: [:e |
-				self reportError: e.
-				presenting := false.
-				e return: nil]]]
+			gpuTimer poll.
+			onWorkClock ifTrue: [self frameOnWorkClock] ifFalse: [self frame]]]
 !
 waitForTick
 	"Wait for skip display refreshes, at most one and a half ticks after the previous tick: the display link may be missing (the display sleeps) or late (macOS throttles it to about 10 Hz while the VM runs in the background role), then I tick on that timeout."
-	| late |
+	| timeout refreshes |
 	(restMs notNil and: [restMs > 0]) ifTrue: [
 		(Delay forMilliseconds: restMs) wait.
 		restMs := 0].
@@ -227,12 +236,14 @@ waitForTick
 		self sleep.
 		lastTick := Time millisecondClockValue.
 		^self].
-	late := Delay forMilliseconds: (lastTick + tickTimeout - Time millisecondClockValue max: 1).
-	late signal: vsync.
-	(onWorkClock ifTrue: [1] ifFalse: [skip]) timesRepeat: [
-		late isExpired ifFalse: [vsync wait].
+	timeout := lastTick + tickTimeout - Time millisecondClockValue max: 1.
+	lateDelay isNil ifTrue: [lateDelay := Delay new].
+	lateDelay signal: vsync after: timeout.
+	refreshes := onWorkClock ifTrue: [1] ifFalse: [skip].
+	1 to: refreshes do: [:i |
+		lateDelay isExpired ifFalse: [vsync wait].
 		vsync consumeAllSignals].
-	late cancel.
+	lateDelay cancel.
 	lastTick := Time millisecondClockValue
 !
 armVsync
@@ -266,6 +277,7 @@ frame
 	"On the recording clock the GPU's frames, like an external program, take real time: while any are unfinished the clock moves with real time instead of jumping to the next deadline. Not while recording: the recorder waits for each frame, and every tick gets its own."
 	onWorkClock ifTrue: [Smalltalk vm workClockPaced: (OSProcess externalWork or: [recorder isNil and: [gpuTimer inFlight > 0]])].
 	(recorder isNil and: [requests isEmpty and: [gpuTimer inFlight >= self class maxFramesInFlight]]) ifTrue: [^self].
+	(recorder isNil and: [world awaitsResize]) ifTrue: [^self].
 	t0 := Time microsecondClockValue.
 	recorder isNil ifFalse: [t0 := recorder tickStartAt: t0].
 	now := Animation nowAt: t0 / 1000.0.
@@ -316,19 +328,41 @@ frameClock
 !
 stepAt: now
 	"Advance animations; post frame ticks; answer whether anything needs further frames."
-	| any |
+	| any list d ptr |
 	any := false.
-	(world windows, world overlays, world closingWindows) do: [:w |
-		(w layer stepAnimationsAt: now) ifTrue: [any := true].
-		(w isOpen and: [w wantsFrames]) ifTrue: [w postFrameTick: now. any := true].
-		(w decorationsNeedFrameAt: now) ifTrue: [any := true]].
-	world toasts do: [:t |
+	list := world windows.
+	1 to: list size do: [:i |
+		(self stepWindow: (list at: i) at: now) ifTrue: [any := true]].
+	list := world closingWindows.
+	1 to: list size do: [:i |
+		(self stepWindow: (list at: i) at: now) ifTrue: [any := true]].
+	list := world overlays.
+	1 to: list size do: [:i |
+		(self stepWindow: (list at: i) at: now) ifTrue: [any := true]].
+	list := world toasts.
+	1 to: list size do: [:i | | t |
+		t := list at: i.
 		(t stepAt: now) ifTrue: [any := true].
 		(t needsFramesAt: now) ifTrue: [any := true]].
-	(world remotePointer pollAt: now pointer: (world dispatcher ifNotNil: [:d | d pointer])) ifTrue: [any := true].
+	d := world dispatcher.
+	ptr := d isNil ifTrue: [nil] ifFalse: [d pointer].
+	(world remotePointer pollAt: now pointer: ptr) ifTrue: [any := true].
 	world stepCurtain ifTrue: [any := true].
-	world dispatcher isNil ifFalse: [world dispatcher checkTooltipAt: now].
+	d isNil ifFalse: [d checkTooltipAt: now].
 	^any
+!
+stepWindow: w at: now
+	| any |
+	any := false.
+	(w layer stepAnimationsAt: now) ifTrue: [any := true].
+	(w isOpen and: [w wantsFrames]) ifTrue: [w postFrameTick: now. any := true].
+	(w decorationsNeedFrameAt: now) ifTrue: [any := true].
+	^any
+!
+allWindowsDo: aBlock
+	world windows do: aBlock.
+	world closingWindows do: aBlock.
+	world overlays do: aBlock
 ! !
 
 !Compositor methodsFor: 'compositing'!
@@ -355,9 +389,12 @@ noteItem: aKey from: firstQuad on: c
 	items isNil ifFalse: [items add: (Array with: aKey with: firstQuad with: c quadCount - firstQuad with: nil with: nil)]
 !
 drawToastsOn: c
-	| y |
+	| list y |
+	list := world toasts.
+	list isEmpty ifTrue: [^self].
 	y := world topBar height + 16.
-	world toasts do: [:t |
+	1 to: list size do: [:i | | t |
+		t := list at: i.
 		t isDone ifFalse: [
 			t drawOn: c at: (world extent x / 2) @ y.
 			y := y + t extent y + 8]]
@@ -480,25 +517,60 @@ downsample: aSurface to: aPoint into: aTargetSurface bytes: aByteArray
 
 !Compositor methodsFor: 'statistics'!
 scanProcesses: nowMicros
-	| all |
+	| n oldCount tmpP tmpC |
 	lastScan := nowMicros.
-	all := Processor allProcesses.
-	knownProcesses := all.
-	world topBar processCount: all size.
-	lastCpu keys do: [:p | (all includes: p) ifFalse: [lastCpu removeKey: p]]
+	scanProcs isNil ifTrue: [
+		knownProcesses := Array new: 64.
+		knownLastCpu := Array new: 64 withAll: 0.
+		knownCount := 0.
+		scanProcs := Array new: 64.
+		scanCpus := Array new: 64 withAll: 0].
+	n := Processor liveProcessesInto: scanProcs.
+	[n > scanProcs size] whileTrue: [
+		scanProcs := Array new: (n * 2 max: 64).
+		scanCpus := Array new: scanProcs size withAll: 0.
+		n := Processor liveProcessesInto: scanProcs].
+	oldCount := knownCount.
+	1 to: n do: [:i | | p prev |
+		p := scanProcs at: i.
+		prev := nil.
+		1 to: oldCount do: [:j |
+			(knownProcesses at: j) == p ifTrue: [prev := knownLastCpu at: j]].
+		scanCpus at: i put: (prev isNil ifTrue: [p cpuMicroseconds] ifFalse: [prev])].
+	1 to: oldCount do: [:i | knownProcesses at: i put: nil].
+	tmpP := knownProcesses. knownProcesses := scanProcs. scanProcs := tmpP.
+	tmpC := knownLastCpu. knownLastCpu := scanCpus. scanCpus := tmpC.
+	knownCount := n.
+	world topBar processCount: n
 !
 processTimes: ownMicros
 	"Microseconds each Process ran since the previous frame: of those the last scan found, and the windows' (a window opened since is not missed)."
-	| times all |
-	times := IdentityDictionary new.
-	all := knownProcesses.
-	world windows do: [:w | (w process notNil and: [(all identityIncludes: w process) not]) ifTrue: [all := all copyWith: w process]].
-	all do: [:p |
-		| cpu old |
-		cpu := p cpuTime ifNil: [0].
-		old := lastCpu at: p ifAbsent: [cpu].
+	| times wins |
+	times := IdentityDictionary new: 4.
+	knownCount isNil ifTrue: [knownCount := 0].
+	wins := world windows.
+	1 to: wins size do: [:i | | wp found |
+		wp := (wins at: i) process.
+		wp isNil ifFalse: [
+			found := false.
+			1 to: knownCount do: [:j | (knownProcesses at: j) == wp ifTrue: [found := true]].
+			found ifFalse: [
+				knownCount >= knownProcesses size ifTrue: [ | newP newC |
+					newP := Array new: (knownProcesses size * 2 max: 64).
+					newC := Array new: newP size withAll: 0.
+					newP replaceFrom: 1 to: knownCount with: knownProcesses startingAt: 1.
+					newC replaceFrom: 1 to: knownCount with: knownLastCpu startingAt: 1.
+					knownProcesses := newP.
+					knownLastCpu := newC].
+				knownCount := knownCount + 1.
+				knownProcesses at: knownCount put: wp.
+				knownLastCpu at: knownCount put: wp cpuMicroseconds]]].
+	1 to: knownCount do: [:i | | p cpu old |
+		p := knownProcesses at: i.
+		cpu := p cpuMicroseconds.
+		old := knownLastCpu at: i.
 		cpu > old ifTrue: [times at: p put: cpu - old].
-		lastCpu at: p put: cpu].
+		knownLastCpu at: i put: cpu].
 	process isNil ifFalse: [times at: process put: ownMicros].
 	^times
 !
@@ -726,23 +798,28 @@ checkDamage: aDamageRegion list: aDisplayList previous: olderList rendered: toRe
 ! !
 
 !Compositor methodsFor: 'private'!
+collectRenderFrom: list scale: scale
+	1 to: list size do: [:i | | w layer |
+		w := list at: i.
+		layer := w layer.
+		(w chromeMatches: layer chromeKey) ifFalse: [
+			layer chromeList: (w chromeDisplayListScale: scale); chromeKey: w chromeKey].
+		layer needsRender ifTrue: [renderQueue add: w]]
+!
 present: t0 now: now
-	| scale toRender drawUs rasterUs t cmd list stats0 stats1 t1 shown gpuStart fence fenceAt probe before layerUs showUs newItems damage older s d whole overlay overlayDamage moves |
+	| scale toRender drawUs rasterUs t cmd list t1 shown gpuStart fence fenceAt probe before layerUs showUs newItems damage older s d whole overlay overlayDamage moves c1 gcCount1 gcUs1 gcCountDelta gcUsDelta |
 	scale := world displayScale.
-	stats0 := Smalltalk vm statistics.
 	t := self frameClock.
 	renderer updatePipeline.
 	pipelineVersion = renderer pipelineVersion ifFalse: [
 		pipelineVersion := renderer pipelineVersion.
 		fullNext := true.
-		(world windows, world closingWindows, world overlays) do: [:w | w layer markNeedsRender]].
-	toRender := OrderedCollection new.
-	(world windows, world closingWindows, world overlays) do: [:w |
-		| key |
-		key := w chromeKey.
-		key = w layer chromeKey ifFalse: [
-			w layer chromeList: (w chromeDisplayListScale: scale); chromeKey: key].
-		w layer needsRender ifTrue: [toRender add: w]].
+		self allWindowsDo: [:w | w layer markNeedsRender]].
+	renderQueue isNil ifTrue: [renderQueue := OrderedCollection new] ifFalse: [renderQueue reset].
+	self collectRenderFrom: world windows scale: scale.
+	self collectRenderFrom: world closingWindows scale: scale.
+	self collectRenderFrom: world overlays scale: scale.
+	toRender := renderQueue.
 	probe := (Probe notNil and: [Probe compositor == self]) ifTrue: [Probe].
 	probe isNil ifFalse: [before := probe beforeRender: toRender].
 	drawUs := self frameClock - t.
@@ -803,10 +880,19 @@ present: t0 now: now
 	frameCount := frameCount + 1.
 	presentedCount := presentedCount + 1.
 	t1 := self frameClock.
-	stats1 := Smalltalk vm statistics.
+	c1 := Smalltalk vm primStatistics.
+	gcCount1 := c1 size >= 2 ifTrue: [(c1 at: 1) + (c1 at: 2)] ifFalse: [0].
+	gcUs1 := c1 size >= 4 ifTrue: [(c1 at: 3) + (c1 at: 4)] ifFalse: [0].
+	lastGcCount isNil
+		ifTrue: [gcCountDelta := 0. gcUsDelta := 0]
+		ifFalse: [
+			gcCountDelta := gcCount1 - lastGcCount max: 0.
+			gcUsDelta := gcUs1 - lastGcMicros max: 0].
+	lastGcCount := gcCount1.
+	lastGcMicros := gcUs1.
 	self recordFrameStart: t0 end: t1 draw: drawUs raster: rasterUs
-		gcCount: stats1 gcCount - stats0 gcCount
-		gcMicros: stats1 gcMicroseconds - stats0 gcMicroseconds
+		gcCount: gcCountDelta
+		gcMicros: gcUsDelta
 		dropped: (recorder isNil ifTrue: [shown not] ifFalse: [recorder missedTickBefore: t0]).
 	gpuTimer fence: fence submittedAt: fenceAt - gpuStart record: lastRecord.
 	"After the frame: the list's bytes are reused by the next one only."
