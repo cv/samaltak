@@ -181,7 +181,7 @@ void prim_vm_banner(void)
 /* SystemPrimitives>>primVMStats */
 void prim_vm_stats(void)
 {
-    int64_t local[48];
+    int64_t local[50];
     int64_t *v;
     int i;
     int i_2;
@@ -221,7 +221,7 @@ void prim_vm_stats(void)
     for (i_2 = 0; i_2 <= 8; i_2++) {
         v[31 + i_2] = opt_stat((int32_t)i_2);
     }
-    v[40] = 2LL;
+    v[40] = (int64_t)tenure_age;
     v[41] = (int64_t)stat_reconciles;
     v[42] = (int64_t)stat_timer_arms;
     for (i_3 = 0; i_3 <= 2; i_3++) {
@@ -229,8 +229,10 @@ void prim_vm_stats(void)
     }
     v[46] = (int64_t)max_heap_bytes;
     v[47] = (int64_t)heap_reserve;
-    a = alloc_obj(cls_array, F_VAR, 48);
-    for (i_4 = 0; i_4 <= 47; i_4++) {
+    v[48] = (int64_t)stat_survived;
+    v[49] = (int64_t)stat_scavenge_max_us;
+    a = alloc_obj(cls_array, F_VAR, 50);
+    for (i_4 = 0; i_4 <= 49; i_4++) {
         v_2 = v[i_4];
         ((oop *)(a + 16))[i_4] = (uint64_t)((v_2 << 1) | 1);
     }

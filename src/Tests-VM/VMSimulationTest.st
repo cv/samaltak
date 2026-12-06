@@ -15,7 +15,7 @@ testLazyIdentityHashHeader
 	| sim memory object header seed hash |
 	sim := VMSimulation modules: (VMModule vmModules select: [:c | c packageName ~= 'VM-Platform']).
 	memory := sim module: ObjectMemory.
-	memory memoryInit: 1024 * 1024 maxHeap: 64 * 1024 * 1024.
+	memory memoryInit: 1024 * 1024 survivor: 0 maxHeap: 64 * 1024 * 1024.
 	seed := memory hashSeed.
 	object := memory allocObj: 0 format: VMConstants fBytes slots: 2.
 	self assert: memory hashSeed equals: seed.
