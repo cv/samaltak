@@ -2619,7 +2619,7 @@ startOf: b candidate: c
 		psEscCur at: f put: v].
 	"the object frame states name changes with its fields"
 	psEscVobj >= 0 ifTrue: [
-		0 to: nf - 1 do: [:f | (ir operand: (ir node: psEscVobj) args + f) = (psEscCur at: f) ifFalse: [psEscVobj := -1]].
+		0 to: nf - 1 do: [:f | (psEscVobj >= 0 and: [(ir operand: (ir node: psEscVobj) args + f) ~= (psEscCur at: f)]) ifTrue: [psEscVobj := -1]].
 		psEscVobj < 0 ifTrue: [psEscVersion := psEscVersion + 1]]
 !
 phiFor: f in: b candidate: c

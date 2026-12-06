@@ -7810,8 +7810,9 @@ exit_phi_for:;
                 }
                 if (ps_esc_vobj >= 0) {
                     for (f_4 = 0; f_4 <= nf_3 - 1; f_4++) {
-                        i_3 = (opt_nodes + ps_esc_vobj)->args + f_4;
-                        if (!(opt_operands[i_3] == ps_esc_cur[f_4])) {
+                        if ((ps_esc_vobj >= 0) && ({
+    i_3 = (opt_nodes + ps_esc_vobj)->args + f_4;
+    opt_operands[i_3] != ps_esc_cur[f_4]; })) {
                             ps_esc_vobj = -1;
                         }
                     }
