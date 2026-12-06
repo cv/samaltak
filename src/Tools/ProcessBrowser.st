@@ -115,7 +115,7 @@ readingsOf: procs at: now
 	times := IdentityDictionary new.
 	procs do: [:p | times at: p put: p cpuMicroseconds].
 	stats := Smalltalk vm statistics.
-	sample := Array with: now with: times with: 0 with: self gpuMicroseconds with: stats jitCompileMicroseconds.
+	sample := Array with: now with: times with: stats optBackgroundMicroseconds with: self gpuMicroseconds with: stats jitCompileMicroseconds.
 	dt := lastSample isNil ifTrue: [1] ifFalse: [now - lastSample first max: 1].
 	raw := IdentityDictionary new.
 	procs do: [:p |
@@ -125,7 +125,7 @@ readingsOf: procs at: now
 	(shownCpu keys reject: [:p | times includesKey: p]) do: [:p | shownCpu removeKey: p].
 	cpu := IdentityDictionary new.
 	procs do: [:p | cpu at: p put: (self shown: (raw at: p) for: p in: shownCpu)].
-	meters isNil ifFalse: [self updateMeters: raw sample: sample dt: dt jobs: 0].
+	meters isNil ifFalse: [self updateMeters: raw sample: sample dt: dt jobs: stats optBackgroundQueued].
 	lastSample := sample
 !
 shown: new for: key in: aDictionary

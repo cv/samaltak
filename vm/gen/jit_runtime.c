@@ -2229,7 +2229,6 @@ void jit_runtime_kill(jit_method *h)
 {
     int32_t i;
     frame *f;
-    bg_invalidate();
     begin_writing();
     h->method = nil_oop;
     h->flags = h->flags | JM_DEAD;
@@ -2641,6 +2640,10 @@ int64_t opt_stat(int32_t i)
     return ({
     if (i == 9) {
         r_stat = (int64_t)rt_stat_bg_queued;
+        goto exit_stat;
+    }
+    if (i == 12) {
+        r_stat = (int64_t)rt_stat_bg_us;
         goto exit_stat;
     }
     if (i == 10) {

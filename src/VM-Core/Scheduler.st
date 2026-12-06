@@ -915,7 +915,8 @@ vmStatsInto: v
 	v at: 46 put: statReconciles asInt64.
 	v at: 47 put: statTimerArms asInt64.
 	v at: 48 put: gc statSurvived asInt64.
-	v at: 49 put: gc statScavengeMaxUs asInt64
+	v at: 49 put: gc statScavengeMaxUs asInt64.
+	v at: 50 put: (jit optStat: 12)
 !
 recordStatsInto: buf at: fill cap: cap time: now
 	"A statistics record at fill of the sample buffer buf (cap slots): VM_STATS + (32 << 8), nil, now, nil, 0, then the VM_STATS counters (vmStatsInto:). Answer the slot after it, fill if it does not fit."

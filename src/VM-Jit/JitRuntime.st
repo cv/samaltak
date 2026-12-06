@@ -50,7 +50,7 @@ initialize
 	JIT_FLAG_HOIST := 1048576.
 	JIT_FLAG_LIVE := 2097152.
 	JIT_FLAG_FFI_SITE := 4194304.
-	"the optimizing tier's passes and register allocation run on a worker thread (OptRuntime>>bgRequest:lower:)"
+	"the optimizing tier's passes and register allocation run on a worker thread (OptRuntime>>bgRequest:start:osr:depth:lower:previous:)"
 	JIT_FLAG_BG := 8388608.
 	JIT_FLAG_COLD := 16777216.
 	"loops of optimized code that call closures passed in move to their variants for them (OptRuntime>>respecialize:)"
@@ -1041,10 +1041,9 @@ addressFor: f
 	^h codeStart + off asUInt64
 !
 kill: h
-	"h's code must not run again: frames using it go back to the interpreter for good."
+	"h's code must not run again: frames using it go back to the interpreter for good. (A background job is not made stale here: a deoptimization's invalidation leaves what it was built on alone; method, class and become changes reach OptRuntime>>invalidateSelector: or invalidateAll.)"
 	<function>
 	| f |
-	optimizer bgInvalidate.
 	cache beginWriting.
 	h method: memory nilOop.
 	h flags: (h flags bitOr: JM_DEAD).

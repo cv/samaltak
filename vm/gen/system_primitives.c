@@ -181,7 +181,7 @@ void prim_vm_banner(void)
 /* SystemPrimitives>>primVMStats */
 void prim_vm_stats(void)
 {
-    int64_t local[50];
+    int64_t local[51];
     int64_t *v;
     uint64_t a;
     int i;
@@ -189,8 +189,8 @@ void prim_vm_stats(void)
     memset(&local, 0, sizeof local);
     v = local;
     vm_stats_into(v);
-    a = alloc_obj(cls_array, F_VAR, 50);
-    for (i = 0; i <= 49; i++) {
+    a = alloc_obj(cls_array, F_VAR, 51);
+    for (i = 0; i <= 50; i++) {
         v_2 = v[i];
         ((oop *)(a + 16))[i] = (uint64_t)((v_2 << 1) | 1);
     }

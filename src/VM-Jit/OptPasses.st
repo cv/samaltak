@@ -5,7 +5,7 @@ OptModule subclass: #OptPasses
 
 OptPasses comment: 'Passes over the IR (OptIR) after it is built: operands resolved through replaced nodes, trivial phis removed, unreachable blocks and unused pure nodes dropped, critical edges split, the blocks ordered (reverse postorder, the order code is emitted in).
 
-They may run on the optimizer worker (OptRuntime>>bgRequest:lower:, docs/jit.md Background compilation) while the VM runs Smalltalk: in snapshot mode (useSnapshot:) they read nothing of the heap or the type feedback but through the IR''s snapshot (OptIR>>snapshotPassInputsUnbox:: passFlagsAt:pc:, constantClass:, smallFloatClass, passUnbox, passGvn, passHoist).'!
+They may run on the optimizer worker (OptRuntime>>bgRequest:start:osr:depth:lower:previous:, docs/jit.md Background compilation) while the VM runs Smalltalk: in snapshot mode (useSnapshot:) they read nothing of the heap or the type feedback but through the IR''s snapshot (OptIR>>snapshotPassInputsUnbox:: passFlagsAt:pc:, constantClass:, smallFloatClass, passUnbox, passGvn, passHoist).'!
 
 !OptPasses class methodsFor: 'declaring'!
 declarations

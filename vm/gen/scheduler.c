@@ -108,7 +108,6 @@ static void idle_wait(void);
 static void make_ready(oop proc, bool at_front);
 static int64_t priority_of(oop p);
 static int64_t raw_now_ns(void);
-static int64_t raw_now_us(void);
 static int64_t reconcile(void);
 static bool record_sample(bool is_alloc, int64_t now);
 static int64_t record_stats_into(oop buf, int64_t fill, int64_t cap, int64_t now);
@@ -700,7 +699,7 @@ static int64_t raw_now_ns(void)
 }
 
 /* Scheduler>>rawNowUs */
-static int64_t raw_now_us(void)
+int64_t raw_now_us(void)
 {
     struct timespec local;
     struct timespec *ts;
@@ -1710,6 +1709,7 @@ void vm_stats_into(int64_t *v)
     v[47] = (int64_t)stat_timer_arms;
     v[48] = (int64_t)stat_survived;
     v[49] = (int64_t)stat_scavenge_max_us;
+    v[50] = opt_stat(12);
 }
 
 /* Scheduler>>workClockCharge: */

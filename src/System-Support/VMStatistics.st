@@ -70,6 +70,10 @@ optBackgroundDiscarded
 	"Worker results dropped before they were installed (a GC, an invalidation, a flush)."
 	^self counterAt: 46
 !
+optBackgroundMicroseconds
+	"µs the optimizer worker spent on its jobs (counted as each ends)."
+	^self counterAt: 51
+!
 cpuTimeReconciles
 	"Reads of the VM thread's CPU time that charged it to the Processes that ran (Scheduler>>reconcile)."
 	^self counterAt: 47
@@ -220,5 +224,5 @@ counters: anArray
 !VMStatistics class methodsFor: 'accessing'!
 counterNames
 	"Answer my counter accessors in vmStats order."
-	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #maxHeapBytes #heapReserve #optBackgroundQueued #optBackgroundInstalled #optBackgroundDiscarded #cpuTimeReconciles #timerArms #bytesSurvived #maxScavengeMicroseconds)
+	^#(#scavenges #fullGCs #scavengeMicroseconds #fullGCMicroseconds #oldBytesUsed #oldBudget #edenBytes #bytesAllocated #rememberedSetSize #processSwitches #bytesTenured #weakSlotsCleared #contextsMaterialized #frameFlushes #jitMethodsCompiled #jitBytecodesCompiled #jitCompileMicroseconds #jitCodeBytes #jitCacheFlushes #jitEntries #jitExits #jitResumes #jitOsrEntries #jitCompileFailures #jitInlineCacheMisses #jitInlineCacheLinks #jitPolymorphicCaches #jitMegamorphicSites #jitBlockCacheMisses #jitPrimitiveCalls #jitFrameWalks #optMethodsCompiled #optBytecodesCompiled #optCompileMicroseconds #optCodeBytes #optDeoptimizations #optOsrEntries #optInvalidations #optCompileFailures #optRuntimeSends #tenureAge #maxHeapBytes #heapReserve #optBackgroundQueued #optBackgroundInstalled #optBackgroundDiscarded #cpuTimeReconciles #timerArms #bytesSurvived #maxScavengeMicroseconds #optBackgroundMicroseconds)
 ! !

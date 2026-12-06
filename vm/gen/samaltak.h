@@ -146,6 +146,7 @@ typedef x_error_handler (*x_set_error_handler)(x_error_handler);
 #define BF_LIVE 8
 #define BF_LOOP 2
 #define BF_SEALED 1
+#define BG_MIN_NODES 256
 #define BL_BLOCK_CACHE 1024
 #define BL_BLOCK_WORDS 4096
 #define BL_LOOP_WORDS 5
@@ -1743,6 +1744,7 @@ extern int32_t rt_all_count;
 extern uint64_t rt_stat_bg_discarded;
 extern uint64_t rt_stat_bg_installed;
 extern uint64_t rt_stat_bg_queued;
+extern uint64_t rt_stat_bg_us;
 extern uint64_t rt_stat_deopts;
 extern uint64_t rt_stat_invalidations;
 extern uint64_t rt_stat_opt_bytecodes;
@@ -2361,6 +2363,7 @@ int64_t now_us(void);
 int64_t pause_charging(void);
 int64_t process_cpu_time_us(oop proc);
 void processor_yield(void);
+int64_t raw_now_us(void);
 void relinquish(int64_t microseconds);
 bool remove_link(oop link, uint64_t list);
 void request_interrupt_check(void);
