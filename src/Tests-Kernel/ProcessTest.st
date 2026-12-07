@@ -321,20 +321,23 @@ testHighestReadyRunsFirst
 	self assert: order asArray = #(47 31 23 12)
 !
 testCpuTimeAddsUp
-	"While two processes switch 100,000 times, the Processes are charged the VM thread's CPU time, but for the JIT's compiling: all of them, as others run meanwhile (the timer Process sampling for the profiler, finalization). The thread clock is read inside the Processes' readings, the JIT's time inside the thread clock's."
-	| a b c0 t0 j0 j1 t1 c t |
-	a := Semaphore new.
-	b := Semaphore new.
-	self partner: 50000 waitOn: a signal: b spin: 0.
-	c0 := self cpuTimes.
-	t0 := Smalltalk vm threadCpuMicroseconds.
-	j0 := Smalltalk vm statistics jitCompileMicroseconds.
-	50000 timesRepeat: [a signal. b wait].
-	j1 := Smalltalk vm statistics jitCompileMicroseconds.
-	t1 := Smalltalk vm threadCpuMicroseconds.
-	c := self cpuMicrosecondsSince: c0.
-	t := t1 - t0 - (j1 - j0).
-	self assert: (c - t) abs <= 2000
+	"While two processes switch 100,000 times, the Processes are charged the VM thread's CPU time, but for the JIT's compiling: all of them, as others run meanwhile (the timer Process sampling for the profiler, finalization). The thread clock is read inside the Processes' readings, the JIT's time inside the thread clock's. A compile that the full code cache cuts short (with a small --jit-cache) is not charged, but not counted as the JIT's time either: a run in which the cache was flushed is measured again (at most five runs)."
+	| a b c0 t0 s0 s1 t1 c t runs |
+	runs := 0.
+	[a := Semaphore new.
+	 b := Semaphore new.
+	 self partner: 50000 waitOn: a signal: b spin: 0.
+	 c0 := self cpuTimes.
+	 t0 := Smalltalk vm threadCpuMicroseconds.
+	 s0 := Smalltalk vm statistics.
+	 50000 timesRepeat: [a signal. b wait].
+	 s1 := Smalltalk vm statistics.
+	 t1 := Smalltalk vm threadCpuMicroseconds.
+	 c := self cpuMicrosecondsSince: c0.
+	 t := t1 - t0 - (s1 jitCompileMicroseconds - s0 jitCompileMicroseconds).
+	 runs := runs + 1.
+	 s1 jitCacheFlushes ~= s0 jitCacheFlushes and: [runs < 5]] whileTrue.
+	self assert: (c - t) abs <= 2000 description: ['charged ', c printString, ' µs, the thread ran ', t printString, ' µs (not compiling) in run ', runs printString]
 !
 testSlicesRotateCpuBoundPeers
 	"Two CPU-bound Processes of one priority take turns every time slice (this process waits at a higher priority meanwhile): about 30 turns in 30 slices, a slice apart (a timer tick more where the timer ticks coarsely: UEFI's firmware, every 10 ms)."
