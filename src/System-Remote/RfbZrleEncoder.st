@@ -11,7 +11,7 @@ The VM''s zrleTiles primitive (ZrleCoder: runs found 16 bytes at a time with NEO
 encode: clientPixels width: w height: h format: aFormat
 	"The bytes of a ZRLE rectangle after its header: a 32-bit length and that much of the zlib stream."
 	| data |
-	data := zstream deflate: (self tiles: clientPixels width: w height: h format: aFormat).
+	data := self tiles: clientPixels width: w height: h format: aFormat do: [:buffer :n | zstream deflate: buffer count: n].
 	^((ByteArray new: 4)
 		at: 1 put: ((data size bitShift: -24) bitAnd: 255);
 		at: 2 put: ((data size bitShift: -16) bitAnd: 255);
@@ -22,7 +22,7 @@ encode: clientPixels width: w height: h format: aFormat
 encode: clientPixels width: w height: h format: aFormat on: aStream
 	"encode:width:height:format:'s bytes onto aStream."
 	| data |
-	data := zstream deflate: (self tiles: clientPixels width: w height: h format: aFormat).
+	data := self tiles: clientPixels width: w height: h format: aFormat do: [:buffer :n | zstream deflate: buffer count: n].
 	aStream
 		nextPut: ((data size bitShift: -24) bitAnd: 255);
 		nextPut: ((data size bitShift: -16) bitAnd: 255);
@@ -32,16 +32,7 @@ encode: clientPixels width: w height: h format: aFormat on: aStream
 !
 tiles: clientPixels width: w height: h format: aFormat
 	"The uncompressed tile data of a rectangle."
-	| size buffer n |
-	size := w * h * aFormat cpixelSize + ((w + 63 // 64) * (h + 63 // 64)).
-	buffer := (tileBuffer notNil and: [tileBuffer size >= size])
-		ifTrue: [tileBuffer]
-		ifFalse: [ByteArray new: size].
-	n := self primTiles: clientPixels width: w height: h bytesPerPixel: aFormat bytesPerPixel cpixelSize: aFormat cpixelSize offset: (aFormat cpixelOffset ifNil: [0]) scratch: self scratch into: buffer.
-	n isNil ifTrue: [^self tilesInSmalltalk: clientPixels width: w height: h bytesPerPixel: aFormat bytesPerPixel cpixelSize: aFormat cpixelSize offset: (aFormat cpixelOffset ifNil: [0])].
-	"a buffer of up to 1 MB is kept for the next rectangle"
-	(buffer ~~ tileBuffer and: [size <= 1048576]) ifTrue: [tileBuffer := buffer].
-	^buffer copyFrom: 1 to: n
+	^self tiles: clientPixels width: w height: h format: aFormat do: [:buffer :n | buffer copyFrom: 1 to: n]
 !
 tilesInSmalltalk: clientPixels width: w height: h bytesPerPixel: aBpp cpixelSize: aCp offset: anOffset
 	"tiles:width:height:format:'s bytes, made here: a CPIXEL aCp bytes of each pixel's aBpp from anOffset."
@@ -55,6 +46,21 @@ tilesInSmalltalk: clientPixels width: w height: h bytesPerPixel: aBpp cpixelSize
 		0 to: w - 1 by: 64 do: [:tx |
 			self tileX: tx y: ty width: (64 min: w - tx) height: (64 min: h - ty)]].
 	^out contents
+!
+tiles: clientPixels width: w height: h format: aFormat do: aBlock
+	"aBlock's value with a buffer and the size of the uncompressed tile data of a rectangle at its start: the buffer is mine to reuse, so aBlock does not keep it."
+	| size buffer n |
+	size := w * h * aFormat cpixelSize + ((w + 63 // 64) * (h + 63 // 64)).
+	buffer := (tileBuffer notNil and: [tileBuffer size >= size])
+		ifTrue: [tileBuffer]
+		ifFalse: [ByteArray new: size].
+	n := self primTiles: clientPixels width: w height: h bytesPerPixel: aFormat bytesPerPixel cpixelSize: aFormat cpixelSize offset: (aFormat cpixelOffset ifNil: [0]) scratch: self scratch into: buffer.
+	n isNil ifTrue: [
+		buffer := self tilesInSmalltalk: clientPixels width: w height: h bytesPerPixel: aFormat bytesPerPixel cpixelSize: aFormat cpixelSize offset: (aFormat cpixelOffset ifNil: [0]).
+		^aBlock value: buffer value: buffer size].
+	"a buffer of up to 1 MB is kept for the next rectangle"
+	(buffer ~~ tileBuffer and: [size <= 1048576]) ifTrue: [tileBuffer := buffer].
+	^aBlock value: buffer value: n
 ! !
 
 !RfbZrleEncoder methodsFor: 'private'!
