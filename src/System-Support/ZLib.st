@@ -468,31 +468,8 @@ ensure: n
 
 !ZLib methodsFor: 'streaming'!
 deflate: bytes final: aBoolean
-	"The next piece of my raw deflate stream: bytes as blocks that may refer back 32 KB into the bytes of my earlier pieces, then a sync flush (aBoolean false: an empty stored block, so the piece ends byte-aligned) or the final block (true: the stream ends; the next call starts another)."
-	| n pos r count blockStart final |
-	self class tables.
-	self startStream.
-	self append: bytes.
-	n := inputSize.
-	(output isNil or: [output size < (bytes size // 4 + 64)]) ifTrue: [output := ByteArray new: bytes size // 4 + 64].
-	size := 0.
-	pos := n - bytes size + 1.
-	blockStart := pos.
-	final := false.
-	[pos <= n] whileTrue: [
-		r := self matchesFrom: pos head: head prev: prev literals: litLens distances: distances.
-		pos := r bitShift: -16.
-		count := r bitAnd: 65535.
-		final := aBoolean and: [pos > n].
-		self writeBlock: litLens distances: distances count: count from: blockStart to: pos - 1 final: final.
-		blockStart := pos].
-	aBoolean
-		ifTrue: [
-			final ifFalse: [self writeBlock: litLens distances: distances count: 0 from: n + 1 to: n final: true].
-			bitCount > 0 ifTrue: [self putByte: (bits bitAnd: 255)].
-			self endStream]
-		ifFalse: [self syncFlush].
-	^output copyFrom: 1 to: size
+	"deflate:count:final: of all of bytes."
+	^self deflate: bytes count: bytes size final: aBoolean
 !
 compress: bytes final: aBoolean
 	"The next piece of my zlib stream: deflate:final:'s, after the header (78 9C) the first time and before the Adler-32 of all the bytes of the stream the last (aBoolean)."
@@ -527,21 +504,8 @@ endStream
 	bitCount := 0
 !
 append: bytes
-	"Copy bytes into input after what is kept of the earlier pieces (its first inputSize bytes: at least the last 32 KB, the window). When that would pass historyLimit, the bytes before the window are dropped in steps of 32768, so that the hash chains' positions only move by that (prev is indexed by the position modulo 32768); the buffer grows when it must."
-	| shift grown |
-	inputSize + bytes size > self class historyLimit ifTrue: [
-		shift := inputSize - 32768 // 32768 * 32768.
-		shift > 0 ifTrue: [
-			input replaceFrom: 1 to: inputSize - shift with: input startingAt: shift + 1.
-			inputSize := inputSize - shift.
-			self rebase: head by: shift.
-			self rebase: prev by: shift]].
-	inputSize + bytes size > input size ifTrue: [
-		grown := ByteArray new: (inputSize + bytes size) * 3 // 2.
-		grown replaceFrom: 1 to: inputSize with: input startingAt: 1.
-		input := grown].
-	input replaceFrom: inputSize + 1 to: inputSize + bytes size with: bytes startingAt: 1.
-	inputSize := inputSize + bytes size
+	"append:count: of all of bytes."
+	^self append: bytes count: bytes size
 !
 rebase: aTable by: shift
 	"The positions (uint32, 0 none) in aTable moved back by shift; those dropped become none."
@@ -556,6 +520,50 @@ syncFlush
 	bits := 0.
 	bitCount := 0.
 	self putByte: 0; putByte: 0; putByte: 255; putByte: 255
+!
+deflate: bytes count: k final: aBoolean
+	"The next piece of my raw deflate stream: the first k of bytes as blocks that may refer back 32 KB into the bytes of my earlier pieces, then a sync flush (aBoolean false: an empty stored block, so the piece ends byte-aligned) or the final block (true: the stream ends; the next call starts another)."
+	| n pos r count blockStart final |
+	self class tables.
+	self startStream.
+	self append: bytes count: k.
+	n := inputSize.
+	(output isNil or: [output size < (k // 4 + 64)]) ifTrue: [output := ByteArray new: k // 4 + 64].
+	size := 0.
+	pos := n - k + 1.
+	blockStart := pos.
+	final := false.
+	[pos <= n] whileTrue: [
+		r := self matchesFrom: pos head: head prev: prev literals: litLens distances: distances.
+		pos := r bitShift: -16.
+		count := r bitAnd: 65535.
+		final := aBoolean and: [pos > n].
+		self writeBlock: litLens distances: distances count: count from: blockStart to: pos - 1 final: final.
+		blockStart := pos].
+	aBoolean
+		ifTrue: [
+			final ifFalse: [self writeBlock: litLens distances: distances count: 0 from: n + 1 to: n final: true].
+			bitCount > 0 ifTrue: [self putByte: (bits bitAnd: 255)].
+			self endStream]
+		ifFalse: [self syncFlush].
+	^output copyFrom: 1 to: size
+!
+append: bytes count: k
+	"Copy the first k of bytes into input after what is kept of the earlier pieces (its first inputSize bytes: at least the last 32 KB, the window). When that would pass historyLimit, the bytes before the window are dropped in steps of 32768, so that the hash chains' positions only move by that (prev is indexed by the position modulo 32768); the buffer grows when it must."
+	| shift grown |
+	inputSize + k > self class historyLimit ifTrue: [
+		shift := inputSize - 32768 // 32768 * 32768.
+		shift > 0 ifTrue: [
+			input replaceFrom: 1 to: inputSize - shift with: input startingAt: shift + 1.
+			inputSize := inputSize - shift.
+			self rebase: head by: shift.
+			self rebase: prev by: shift]].
+	inputSize + k > input size ifTrue: [
+		grown := ByteArray new: (inputSize + k) * 3 // 2.
+		grown replaceFrom: 1 to: inputSize with: input startingAt: 1.
+		input := grown].
+	input replaceFrom: inputSize + 1 to: inputSize + k with: bytes startingAt: 1.
+	inputSize := inputSize + k
 ! !
 
 !ZLib methodsFor: 'decompressing'!
