@@ -1,6 +1,6 @@
 Object subclass: #CudaLibraryAPI
 	instanceVariableNames: ''
-	classVariableNames: ''
+	classVariableNames: 'ImageSession VmSession'
 	package: 'System-CUDA'!
 
 CudaLibraryAPI comment: 'I am the abstract class of the generated CUDA library bindings (CudaRuntimeAPI, CudaDriverAPI, CublasAPI, CurandAPI, CuOptAPI: tools/cuda/bindgen.py writes them from NVIDIA''s headers and tools/cuda/bindings.spec). Each class-side method of a subclass calls one C function through the VM''s cuda_* exports and checks the status (check:in:allowing:), signalling CudaError with the library''s name and description of it; out-parameters come back as the answer (an Array when there are several). Handles are ids of the VM''s handle table, device pointers Integers the VM checks against its live allocations; host arrays are ByteArrays (or {aByteArray. offset. length} slices). docs/cuda.md.'!
@@ -43,10 +43,13 @@ statusText: code kind: kind
 
 !CudaLibraryAPI class methodsFor: 'session'!
 session
-	"A number of this VM process (0 without the exports): handles and device pointers of another session are gone."
-	| r |
-	r := [self ffiSession] on: Error do: [:e | false].
-	^(r == false or: [r < 0]) ifTrue: [0] ifFalse: [r]
+	"A number of this VM process (0 without the exports): handles and device pointers of another session are gone. Asked of the VM once per image session: callers check it per frame."
+	ImageSession == Smalltalk session ifFalse: [
+		| r |
+		r := [self ffiSession] on: Error do: [:e | false].
+		VmSession := (r == false or: [r < 0]) ifTrue: [0] ifFalse: [r].
+		ImageSession := Smalltalk session].
+	^VmSession
 !
 liveAllocations
 	"The device allocations this VM process holds (cudaMalloc, not yet cudaFree)."
