@@ -10,7 +10,7 @@ HaikuTheme comment: 'I am the Haiku theme: the look of Haiku (BeOS''s heir), its
 
 !HaikuTheme methodsFor: 'initialization'!
 initializeHaiku
-	"The Blue Book metrics with Haiku's colors (its R1 defaults): white documents on #D8D8D8 panels, the #336698 desk, whose blue is also the accent, and the #FFCB00 window tab."
+	"The Blue Book metrics with Haiku's colors (its R1 defaults): white documents on #D8D8D8 panels, the #336698 desk, whose blue is also the accent, and a lime green #32CD32 window tab."
 	| blue |
 	self initializeBlueBook.
 	blue := Color hex: 16r336698.
@@ -36,9 +36,9 @@ initializeHaiku
 		at: #shadow put: Color transparent;
 		at: #selection put: (Color hex: 16rBEBEBE);
 		at: #mark put: (Color hex: 16r1B528C);
-		at: #tab put: (Color hex: 16rFFCB00);
-		at: #tabLight put: (Color hex: 16rFFEFB4);
-		at: #tabEdge put: (Color hex: 16rB38F00);
+		at: #tab put: (Color hex: 16r32CD32);
+		at: #tabLight put: (Color hex: 16rB4EFB4);
+		at: #tabEdge put: (Color hex: 16r228B22);
 		at: #tabInactive put: (Color hex: 16rE8E8E8);
 		at: #tabInactiveLight put: (Color hex: 16rF8F8F8);
 		at: #tabInactiveEdge put: (Color hex: 16rA3A3A3);

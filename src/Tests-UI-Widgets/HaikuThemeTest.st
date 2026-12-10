@@ -21,7 +21,7 @@ testColors
 	self assert: (t color: #ultramarine) equals: (Color hex: 16r336698).
 	self assert: t paper equals: Color white.
 	self assert: t panel equals: (Color hex: 16rD8D8D8).
-	self assert: (t color: #tab) equals: (Color hex: 16rFFCB00).
+	self assert: (t color: #tab) equals: (Color hex: 16r32CD32).
 	self assert: t selectionColor equals: (Color hex: 16rBEBEBE).
 	self deny: t invertsSelection.
 	self assert: t isBevelled.
